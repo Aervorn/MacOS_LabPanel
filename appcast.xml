@@ -4,16 +4,16 @@
     <title>LabPanel</title>
     <link>https://github.com/Aervorn/MacOS_LabPanel</link>
     <item>
-      <title>LabPanel 0.2.2</title>
-      <pubDate>Fri, 13 Nov 2026 08:35:25 +0000</pubDate>
-      <sparkle:version>4</sparkle:version>
-      <sparkle:shortVersionString>0.2.2</sparkle:shortVersionString>
+      <title>LabPanel 0.2.3</title>
+      <pubDate>Mon, 16 Nov 2026 12:35:05 +0000</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>0.2.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<ul><li>Quick switcher shortcut can be changed in <b>Settings › General</b> (or turned off), so ⌘K can go to pages that use it, like Dockhand.</li>
-<li>Closing the main window now also closes Settings and About.</li></ul>]]></description>
-      <description xml:lang="fr"><![CDATA[<ul><li>Le raccourci du sélecteur rapide se règle dans <b>Réglages › Général</b> (ou se désactive), pour laisser ⌘K aux pages qui s'en servent, comme Dockhand.</li>
-<li>Fermer la fenêtre principale ferme aussi les Réglages et « À propos ».</li></ul>]]></description>
-      <enclosure url="https://github.com/Aervorn/MacOS_LabPanel/releases/download/v0.2.2/LabPanel-0.2.2.dmg" type="application/octet-stream" sparkle:edSignature="0XkV+++DRkryxvdJ9BLSXieEL/yUvXUF+mAm8yHALC7qdwwxYIBUcLEej4s4W2gVZ1x4MLxvd843Erot/mAtCw==" length="6158739" />
+      <description><![CDATA[<ul><li>New, more sober app icon.</li>
+<li>Auto-fill only fills real sign-in forms: it no longer touches other forms of a site (e.g. registry settings or the user search field in Dockhand), and stops once you're signed in until the sign-in page comes back.</li></ul>]]></description>
+      <description xml:lang="fr"><![CDATA[<ul><li>Nouvelle icône, plus sobre.</li>
+<li>Le remplissage automatique ne remplit plus que les vrais formulaires de connexion : il ne touche plus aux autres formulaires d'un site (par exemple les réglages des registres ou la recherche d'utilisateurs dans Dockhand), et s'arrête une fois connecté jusqu'au retour de la page de connexion.</li></ul>]]></description>
+      <enclosure url="https://github.com/Aervorn/MacOS_LabPanel/releases/download/v0.2.3/LabPanel-0.2.3.dmg" type="application/octet-stream" sparkle:edSignature="axrPFGeSSZWk2pFYDF7hqJ9F1j74i+ggfAgOzkOxqaIhR2SuEnTCEp/983vFQIF8GW77upwtAVjQG0cjcGJsCA==" length="3067747" />
     </item>
   </channel>
 </rss>
