@@ -161,6 +161,10 @@ LabPanel se met à jour toute seule : elle cherche une nouvelle version une fois
 
 ## 📝 Historique
 
+### 0.2.3
+- Nouvelle icône, plus sobre.
+- Le remplissage automatique ne remplit plus que les vrais formulaires de connexion : il ne touche plus aux autres formulaires d'un site (par exemple les réglages des registres ou la recherche d'utilisateurs dans Dockhand), et s'arrête une fois connecté jusqu'au retour de la page de connexion.
+
 ### 0.2.2
 - Le raccourci du sélecteur rapide se règle dans **Réglages › Général** (ou se désactive), pour laisser ⌘K aux pages qui s'en servent, comme Dockhand.
 - Fermer la fenêtre principale ferme aussi les Réglages et « À propos ».

@@ -161,6 +161,10 @@ LabPanel updates itself: it checks for a new version once a day and offers to in
 
 ## 📝 Changelog
 
+### 0.2.3
+- New, more sober app icon.
+- Auto-fill only fills real sign-in forms: it no longer touches other forms of a site (e.g. registry settings or the user search field in Dockhand), and stops once you're signed in until the sign-in page comes back.
+
 ### 0.2.2
 - Quick switcher shortcut can be changed in **Settings › General** (or turned off), so ⌘K can go to pages that use it, like Dockhand.
 - Closing the main window now also closes Settings and About.
