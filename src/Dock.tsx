@@ -1,8 +1,8 @@
 import { t, currentLang } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
-import { statusLabel, type Service } from "./lib";
-import { CDN } from "./ServiceIcon";
+import { useEffect } from "react";
+import { iconVariant, statusLabel, type Service } from "./lib";
+import { CDN, useDark, useIconNames } from "./iconCatalog";
 import type { Status } from "./types";
 
 interface Props {
@@ -49,7 +49,8 @@ const native = (command: "symbol_icon" | "file_icon", name: string) =>
   invoke<string | null>(command, { name }).catch(() => null);
 
 /** Un bouton du dock : l'icône, la pastille de disponibilité et le repère du service affiché. */
-async function draw(service: Service, selected: boolean, state: Status | undefined, dimmed: boolean): Promise<string> {
+async function draw(service: Service, selected: boolean, state: Status | undefined, dimmed: boolean,
+  dark: boolean, names: ReadonlySet<string>): Promise<string> {
   const canvas = document.createElement("canvas");
   canvas.width = ICON * SCALE;
   canvas.height = ICON * 1.2 * SCALE;
@@ -71,7 +72,7 @@ async function draw(service: Service, selected: boolean, state: Status | undefin
   const edge = ICON * 0.78;
   const inset = (ICON - edge) / 2;
   let picture: HTMLImageElement | null = null;
-  if ("dashboard" in icon) picture = await load(`${CDN}/png/${icon.dashboard.slug}.png`);
+  if ("dashboard" in icon) picture = await load(`${CDN}/png/${iconVariant(icon.dashboard.slug, dark, names)}.png`);
   if ("file" in icon) {
     const data = await native("file_icon", icon.file.name);
     if (data) picture = await load(data);
@@ -142,14 +143,8 @@ function resolve(value: string): string {
 
 /** Tient à jour le dock natif (`web/dock.rs`). Rien n'est affiché en HTML. */
 export function Dock({ unloaded, services, current, side, status, hidden, autoHides, delay, width }: Props) {
-  const [dark, setDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
-
-  useEffect(() => {
-    const query = matchMedia("(prefers-color-scheme: dark)");
-    const change = () => setDark(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
+  const dark = useDark();
+  const names = useIconNames(services.some((s) => "dashboard" in s.icon));
 
   // Seul l'état affiché compte : la latence qui change chaque minute ne redessine rien.
   const states = services.map((s) => status[s.id]?.state ?? "").join();
@@ -167,7 +162,7 @@ export function Dock({ unloaded, services, current, side, status, hidden, autoHi
               name: service.name,
               tooltip: [service.name, service.url, label,
                 unloaded[service.id] && t("Déchargé de la mémoire : la page se rouvrira à ton retour")].filter(Boolean).join("\n"),
-              image: await draw(service, service.id === current || service.id === side, state, !!unloaded[service.id]),
+              image: await draw(service, service.id === current || service.id === side, state, !!unloaded[service.id], dark, names),
             };
           }),
         );
@@ -177,7 +172,7 @@ export function Dock({ unloaded, services, current, side, status, hidden, autoHi
     return () => {
       stale = true;
     };
-  }, [services, current, side, states, hidden, autoHides, delay, width, dark, unloaded, currentLang()]);
+  }, [services, current, side, states, hidden, autoHides, delay, width, dark, names, unloaded, currentLang()]);
 
   // La navigation change : le dock s'en va.
   useEffect(() => () => void invoke("dock_update", { items: [], autoHides: true, delay: 0.5, current: null }), []);

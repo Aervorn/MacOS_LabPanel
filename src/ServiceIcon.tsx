@@ -1,8 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import type { Service } from "./lib";
-
-export const CDN = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons";
+import { CDN, useDark, useIconNames } from "./iconCatalog";
+import { iconVariant, type Service } from "./lib";
 
 /** Images fournies par l'app (symboles SF, fichiers importés), demandées une seule fois. */
 const cache = new Map<string, Promise<string | null>>();
@@ -25,7 +24,9 @@ function useNative(command: "symbol_icon" | "file_icon", name: string | null) {
 /** Icône officielle, image importée ou symbole SF sur la couleur du service ; l'initiale à défaut. */
 export function ServiceIcon({ service, size }: { service: Service; size: number }) {
   const { icon } = service;
-  const slug = "dashboard" in icon ? icon.dashboard.slug : null;
+  const dark = useDark();
+  const names = useIconNames("dashboard" in icon);
+  const slug = "dashboard" in icon ? iconVariant(icon.dashboard.slug, dark, names) : null;
   /** Nom d'icône officielle introuvable. */
   const [failed, setFailed] = useState<string | null>(null);
   const file = useNative("file_icon", "file" in icon ? icon.file.name : null);

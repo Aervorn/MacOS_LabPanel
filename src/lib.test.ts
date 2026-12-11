@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bestGrid, filterServices, fitTabs, isReservedShortcut, moveTo, quickScore, rankServices, recentOrder,
-  searchIcons, shortcutFromKey, shortcutLabel, touch, wrap, type Service,
+  iconVariant, searchIcons, shortcutFromKey, shortcutLabel, touch, wrap, type Service,
 } from "./lib";
 
 const service = (id: string, name: string, host: string): Service => ({
@@ -65,4 +65,12 @@ describe("Sélecteur rapide", () => {
     expect(isReservedShortcut("Shift+Cmd+H")).toBe(true);
     expect(isReservedShortcut("Cmd+K")).toBe(false);
   });
+});
+
+it("iconVariant ne change de logo qu'en mode sombre", () => {
+  const names = new Set(["unifi", "unifi-dark", "proxmox-light"]);
+  expect(iconVariant("proxmox", true, names)).toBe("proxmox-light");
+  expect(iconVariant("proxmox", false, names)).toBe("proxmox");
+  expect(iconVariant("unifi", false, names)).toBe("unifi");
+  expect(iconVariant("unifi", true, new Set())).toBe("unifi");
 });

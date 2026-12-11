@@ -83,8 +83,10 @@ Tests : `cargo test -p labpanel-core` et `npm test`.
 - [ ] Pas de déchargement : service « jamais », console ouverte, téléchargement en cours
 - [ ] Raccourcis du sélecteur et du Plan réglables (autre, aucun, rétablir ; pas deux fois le même)
 - [ ] Mises à jour : menu, page dédiée ; sans release publiée, un message le dit (installation à tester à la release)
+- [ ] En mode sombre, les logos qui ont une version claire l'utilisent (barre, dock, Plan, sélecteur)
+- [ ] « Rétablir les services par défaut » demande confirmation (efface identifiants et cookies, partagés avec 0.2.3)
 
 ## Pas encore porté
 
-« Rétablir les services par défaut », variantes claires des icônes en mode sombre. Reste pour les mises à jour : script de release (`createUpdaterArtifacts`, `latest.json`),
+Pour les mises à jour : script de release (`createUpdaterArtifacts`, `latest.json`),
 bascule depuis Sparkle, et la requête vers GitHub à ajouter à la liste des README. ⌘R et les autres commandes de page visent la page de gauche en côte à côte.

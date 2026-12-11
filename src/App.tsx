@@ -221,6 +221,16 @@ export default function App() {
     invoke<Service[]>("remove_service", { id }).then((rest) => { discard(id); setAll(rest); }).catch(report);
   }
 
+  function resetServices() {
+    invoke<Service[]>("reset_services").then((fresh) => {
+      all?.forEach((s) => discard(s.id));
+      setSide(null);
+      setCurrent(null);
+      setRecent([]);
+      setAll(fresh);
+    }).catch(report);
+  }
+
   function forget(id: string) {
     invoke("web_forget", { id }).then(() => discard(id)).catch(report);
   }
@@ -527,7 +537,7 @@ export default function App() {
           planShortcut={planShortcut}
           onPlanShortcut={(value) => { setPlanShortcut(value); invoke("set_shortcut", { target: "plan", value }).catch(report); }}
           onDockHides={(on) => { setDockHides(on); choose("dockhide", on ? "on" : "off"); }}
-          onUpdate={updateService} onAdd={addService} onRemove={removeService} onForget={forget}
+          onUpdate={updateService} onAdd={addService} onRemove={removeService} onForget={forget} onReset={resetServices}
           onBar={(value) => { setBar(value); choose("bar", value); }}
           onAppearance={(value) => { setAppearance(value); choose("appearance", value); }}
           onAvailability={(on) => { setAvailability(on); choose("availability", on ? "on" : "off"); }}

@@ -7,7 +7,7 @@ mod web;
 
 use labpanel_core::{
     apply_order, availability_from_curl, default_services, is_memory_low, is_valid_shortcut, needs_new_page,
-    normalize_url, parse_services, tr, Availability, Kind, Service, StoredService, KINDS,
+    normalize_url, parse_services, tr, Availability, IconSource, Kind, Service, StoredService, KINDS,
 };
 use std::path::PathBuf;
 use std::process::Command;
@@ -287,6 +287,9 @@ fn save_service(app: AppHandle, mut service: StoredService) -> Result<Vec<Servic
             .find(|s| s.id == service.id)
             .ok_or("service inconnu")?;
         let old = Service::from(slot.clone());
+        if slot.icon != service.icon {
+            remove_custom_icon(&app, &slot.icon);
+        }
         *slot = service.clone();
         let new = Service::from(service);
         if needs_new_page(&old, &new) {
@@ -318,10 +321,50 @@ fn add_service(app: AppHandle, kind: String) -> Result<Added, String> {
     })
 }
 
+/// Efface une image importée qui ne sert plus.
+fn remove_custom_icon(app: &AppHandle, icon: &IconSource) {
+    let (Some(folder), IconSource::File { name }) = (custom_icons(app), icon) else {
+        return;
+    };
+    // Un simple nom de fichier : jamais un chemin.
+    if std::path::Path::new(name).file_name().and_then(|n| n.to_str()) == Some(name.as_str()) {
+        let _ = std::fs::remove_file(folder.join(name));
+    }
+}
+
+/// Remet les neuf services de départ ; cookies, identifiants et images des anciens sont effacés.
+#[tauri::command]
+fn reset_services(app: AppHandle) -> Result<Vec<Service>, String> {
+    let old = std::mem::replace(
+        &mut *app.state::<Services>().0.lock().unwrap(),
+        default_services(settings::new_id),
+    );
+    let mut failure = None;
+    for service in &old {
+        web::forget(&service.id);
+        remove_custom_icon(&app, &service.icon);
+        // Un refus du trousseau n'empêche pas de continuer ; on le signale ensuite.
+        if let Err(error) = web::keychain::delete(&service.id) {
+            failure.get_or_insert(error);
+        }
+    }
+    let services = changed(&app)?;
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(services),
+    }
+}
+
 /// Supprime le service, ses cookies et son identifiant.
 #[tauri::command]
 fn remove_service(app: AppHandle, id: String) -> Result<Vec<Service>, String> {
-    app.state::<Services>().0.lock().unwrap().retain(|s| s.id != id);
+    let removed = {
+        let state = app.state::<Services>();
+        let mut services = state.0.lock().unwrap();
+        let index = services.iter().position(|s| s.id == id).ok_or("service inconnu")?;
+        services.remove(index)
+    };
+    remove_custom_icon(&app, &removed.icon);
     web::forget(&id);
     web::keychain::delete(&id)?;
     changed(&app)
@@ -679,6 +722,7 @@ pub fn run() {
             save_service,
             add_service,
             remove_service,
+            reset_services,
             web_forget,
             complete_address,
             credential_username,

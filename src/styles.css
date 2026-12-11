@@ -138,7 +138,7 @@ main { flex: 1; min-height: 0; position: relative; }
 .note.bad { color: var(--danger, #d1483d); }
 .mono { font-family: ui-monospace, "SF Mono", monospace; }
 .tab.danger { color: var(--danger, #d1483d); }
-.confirm { display: flex; flex-direction: column; gap: 8px; }
+.confirm { display: flex; flex-direction: column; gap: 8px; scroll-margin-bottom: 24px; }
 .segmented { align-self: flex-start; display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--text) 7%, transparent); }
 .segmented button { height: 26px; padding: 0 12px; border-radius: 7px; font-weight: 500; }
 .segmented button[aria-pressed="true"] { background: var(--card); box-shadow: var(--shadow-segment); }

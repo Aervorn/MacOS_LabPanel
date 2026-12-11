@@ -1,8 +1,9 @@
 import { locale, t, type Language } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cleanSlug, DEFAULT_PLAN_SHORTCUT, DEFAULT_SHORTCUT, searchIcons, statusLabel, type AutoLogin, type Kind, type Service } from "./lib";
-import { CDN, ServiceIcon } from "./ServiceIcon";
+import { CDN, loadCatalog } from "./iconCatalog";
+import { ServiceIcon } from "./ServiceIcon";
 import type { BarMode } from "./TabBar";
 import type { Status } from "./types";
 import { ShortcutRecorder } from "./ShortcutRecorder";
@@ -35,6 +36,7 @@ interface Props {
   onAdd: (kind: string) => Promise<string>;
   onRemove: (id: string) => void;
   onForget: (id: string) => void;
+  onReset: () => void;
   onBar: (bar: BarMode) => void;
   onAppearance: (appearance: Appearance) => void;
   onAvailability: (on: boolean) => void;
@@ -119,7 +121,7 @@ export function Settings(props: Props) {
   );
 }
 
-function General({ unload, onUnload, language, onLanguage, bar, appearance, availability, dockHides, onDockHides, dockDelay, onDockDelay, shortcut, onShortcut, planShortcut, onPlanShortcut, onBar, onAppearance, onAvailability }: Props) {
+function General({ onReset, unload, onUnload, language, onLanguage, bar, appearance, availability, dockHides, onDockHides, dockDelay, onDockDelay, shortcut, onShortcut, planShortcut, onPlanShortcut, onBar, onAppearance, onAvailability }: Props) {
   return (
     <div className="column">
       <Section title={t("Apparence")}
@@ -170,6 +172,11 @@ function General({ unload, onUnload, language, onLanguage, bar, appearance, avai
         footer={t("Pastille verte si le service répond, orange si son certificat n'est pas accepté, rouge s'il ne répond pas.")}>
         <Toggle label={t("Vérifier chaque minute que les services répondent")} checked={availability} onChange={onAvailability} />
       </Section>
+      <div className="remove">
+        <Confirm label={t("Rétablir les services par défaut…")} confirm={t("Rétablir")}
+          warning={t("Les neuf services de départ reviennent, sans adresse. Les adresses, l'ordre des onglets et les services ajoutés sont perdus ; les cookies et les identifiants enregistrés sont effacés, aussi pour LabPanel 0.2.3.")}
+          onConfirm={onReset} />
+      </div>
     </div>
   );
 }
@@ -374,20 +381,6 @@ function IconRows({ service, kind, update }: { service: Service; kind: Kind; upd
   );
 }
 
-/** La liste des icônes officielles, demandée à la première recherche. */
-let catalog: Promise<string[]> | null = null;
-
-function loadCatalog() {
-  catalog ??= fetch(`${CDN}/tree.json`)
-    .then((response) => response.json())
-    .then((tree: { png: string[] }) => tree.png.filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)).sort())
-    .catch((error) => {
-      catalog = null;
-      throw error;
-    });
-  return catalog;
-}
-
 function IconBrowser({ initial, onPick }: { initial: string; onPick: (slug: string) => void }) {
   const [query, setQuery] = useState(initial);
   const [names, setNames] = useState<string[] | null>(null);
@@ -540,9 +533,12 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 /** Action destructrice : un premier clic explique, un second confirme. */
 function Confirm({ label, warning, confirm, onConfirm }: { label: string; warning: string; confirm: string; onConfirm: () => void }) {
   const [asking, setAsking] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // En bas de page, l'explication et ses boutons doivent rester visibles.
+  useEffect(() => { if (asking) box.current?.scrollIntoView({ block: "nearest" }); }, [asking]);
   if (!asking) return <button className="tab danger" onClick={() => setAsking(true)}>{label}</button>;
   return (
-    <div className="confirm">
+    <div className="confirm" ref={box}>
       <p className="note">{warning}</p>
       <div className="row">
         <span className="spacer" />

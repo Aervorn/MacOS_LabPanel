@@ -41,6 +41,12 @@ export const usable = (services: Service[]) => services.filter((s) => s.isVisibl
 /** `Proxmox.PNG ` → `proxmox` : on accepte un nom de fichier collé tel quel. */
 export const cleanSlug = (text: string) => text.trim().toLowerCase().replace(/\.(png|svg|webp)$/, "");
 
+/** En mode sombre, le logo `-light` quand il existe. En mode clair, toujours le logo ordinaire. */
+export function iconVariant(slug: string, dark: boolean, names: ReadonlySet<string>): string {
+  const variant = `${slug}-light`;
+  return dark && names.has(variant) ? variant : slug;
+}
+
 /** Les noms qui commencent par le texte d'abord, puis ceux qui le contiennent. */
 export function searchIcons(query: string, names: string[], limit = 60): string[] {
   const q = cleanSlug(query).replace(/ /g, "-");
