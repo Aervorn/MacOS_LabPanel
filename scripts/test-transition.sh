@@ -34,6 +34,7 @@ python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$SERVED" > "$SERVED
 SERVER=$!
 cleanup() {
     kill "$SERVER" 2>/dev/null || true
+    wait "$SERVER" 2>/dev/null || true   # évite le message « Terminated »
     defaults delete "$ID" SUFeedURL 2>/dev/null || true
     rm -rf "$SERVED"
 }
