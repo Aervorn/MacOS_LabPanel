@@ -27,12 +27,15 @@ Each page stays alive when you switch tabs, keeps its own sign-in, and a dot on 
 ## 📸 Screenshots
 
 <p align="center">
-  <img src="docs/home_en.png" width="49%" alt="Capsule tab bar" />
-  <img src="docs/dock_en.png" width="49%" alt="Floating dock" />
+  <img src="docs/home_en.png" width="49%" alt="Tab bar" />
+  <img src="docs/plan_en.png" width="49%" alt="The Map (⇧⌘K)" />
 </p>
 <p align="center">
+  <img src="docs/dock_en.png" width="49%" alt="Floating dock" />
   <img src="docs/switcher_en.png" width="49%" alt="Quick switcher (⌘K)" />
-  <img src="docs/settings_en.png" width="38%" alt="Settings" />
+</p>
+<p align="center">
+  <img src="docs/settings_en.png" width="49%" alt="Settings" />
 </p>
 
 ## ✨ Features
@@ -165,6 +168,9 @@ LabPanel checks for a new version once a day and offers to install it, with its 
 Coming from 0.2.x: your current version offers 0.3.0 like any other update, and your services, sign-ins, saved logins and general settings are carried over.
 
 ## 📝 Changelog
+
+### 0.3.1
+- The **Trust** button of a certificate error now turns on the option for that service, so the certificate stays accepted.
 
 ### 0.3.0
 - LabPanel is rebuilt with Tauri (Rust, React, TypeScript), with a new design. Your services, sign-ins, saved logins and general settings are carried over.

@@ -473,8 +473,8 @@ export default function App() {
                     <p>{page.error.message} ({page.error.code})</p>
                     <div>
                       <button onClick={() => invoke("web_action", { id, action: "home" })}>{t("Réessayer")}</button>
-                      {page.error.certificate && (
-                        <button className="primary" onClick={() => invoke("web_trust", { id })}>{t("Faire confiance")}</button>
+                      {page.error.certificate && !service.allowsSelfSignedCertificate && (
+                        <button className="primary" onClick={() => updateService(id, { allowsSelfSignedCertificate: true })}>{t("Faire confiance")}</button>
                       )}
                     </div>
                   </div>

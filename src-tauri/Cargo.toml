@@ -1,6 +1,6 @@
 [package]
 name = "labpanel"
-version = "0.3.0"
+version = "0.3.1"
 description = "LabPanel : les interfaces web du homelab dans une seule fenêtre"
 authors = ["Aervorn"]
 license = "MIT"

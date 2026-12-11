@@ -27,12 +27,15 @@ Chaque page reste ouverte quand tu changes d'onglet, garde sa propre connexion, 
 ## 📸 Captures d'écran
 
 <p align="center">
-  <img src="docs/home_fr.png" width="49%" alt="Capsule d’onglets" />
-  <img src="docs/dock_fr.png" width="49%" alt="Dock flottant" />
+  <img src="docs/home_fr.png" width="49%" alt="Barre d’onglets" />
+  <img src="docs/plan_fr.png" width="49%" alt="Le Plan (⇧⌘K)" />
 </p>
 <p align="center">
+  <img src="docs/dock_fr.png" width="49%" alt="Dock flottant" />
   <img src="docs/switcher_fr.png" width="49%" alt="Sélecteur rapide (⌘K)" />
-  <img src="docs/settings_fr.png" width="38%" alt="Réglages" />
+</p>
+<p align="center">
+  <img src="docs/settings_fr.png" width="49%" alt="Réglages" />
 </p>
 
 ## ✨ Fonctionnalités
@@ -165,6 +168,9 @@ LabPanel cherche une nouvelle version une fois par jour et propose de l'installe
 Depuis une 0.2.x : ta version actuelle propose la 0.3.0 comme n'importe quelle mise à jour, et tes services, connexions, identifiants enregistrés et réglages généraux sont repris.
 
 ## 📝 Historique
+
+### 0.3.1
+- Le bouton **Faire confiance** d'une erreur de certificat coche désormais l'option du service : le certificat reste accepté.
 
 ### 0.3.0
 - LabPanel est reconstruite avec Tauri (Rust, React, TypeScript), avec un nouveau design. Tes services, connexions, identifiants enregistrés et réglages généraux sont repris.

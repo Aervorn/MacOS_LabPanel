@@ -524,11 +524,6 @@ fn web_action(app: AppHandle, services: State<Services>, id: String, action: Str
 }
 
 #[tauri::command]
-fn web_trust(id: String) {
-    web::trust(&id)
-}
-
-#[tauri::command]
 fn ui_focus(app: AppHandle) {
     web::focus_ui(&app)
 }
@@ -759,7 +754,6 @@ pub fn run() {
             web_layout,
             dock_update,
             web_action,
-            web_trust,
             web_snapshot,
             ui_focus,
             web_focus,

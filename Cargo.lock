@@ -1793,7 +1793,7 @@ dependencies = [
 
 [[package]]
 name = "labpanel"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -1814,7 +1814,7 @@ dependencies = [
 
 [[package]]
 name = "labpanel-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",

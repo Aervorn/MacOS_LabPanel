@@ -417,14 +417,6 @@ pub fn forget(id: &str) {
     }
 }
 
-/// « Faire confiance » : accepte le certificat de l'hôte du service jusqu'à la fermeture de l'app.
-pub fn trust(id: &str) {
-    if let Some(delegate) = with_session(id, |s| s.delegate.clone()) {
-        delegate.trust();
-        action(id, "home");
-    }
-}
-
 /// Rend le clavier à la page de l'habillage (Plan, bascule ⌃⇥).
 pub fn focus_ui(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {

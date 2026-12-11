@@ -46,7 +46,6 @@ pub struct Ivars {
     app: AppHandle,
     service: RefCell<Service>,
     main: Cell<*const WKWebView>,
-    trusted: Cell<bool>,
     loaded: Cell<bool>,
     guard: RefCell<AutoSubmitGuard>,
     credential: RefCell<Option<(String, String)>>,
@@ -123,7 +122,8 @@ define_class!(
 
             match method.as_str() {
                 "NSURLAuthenticationMethodServerTrust" => {
-                    if self.ivars().trusted.get() && self.is_service_host(&host) {
+                    let accepts = self.ivars().service.borrow().allows_self_signed_certificate;
+                    if accepts && self.is_service_host(&host) {
                         let trust: *const SecTrust = unsafe { msg_send![&*space, serverTrust] };
                         if !trust.is_null() {
                             let credential: Retained<NSURLCredential> =
@@ -407,12 +407,10 @@ fn dictionary(entries: Vec<(&str, Retained<AnyObject>)>) -> Retained<NSDictionar
 
 impl Delegate {
     pub fn new(app: AppHandle, service: Service, mtm: MainThreadMarker) -> Retained<Self> {
-        let trusted = service.allows_self_signed_certificate;
         let this = Self::alloc(mtm).set_ivars(Ivars {
             app,
             service: RefCell::new(service),
             main: Cell::new(null()),
-            trusted: Cell::new(trusted),
             loaded: Cell::new(false),
             guard: RefCell::new(AutoSubmitGuard::default()),
             credential: RefCell::new(None),
@@ -448,10 +446,6 @@ impl Delegate {
     /// Un téléchargement ou une fenêtre ouverte dépend encore de la page.
     pub fn is_busy(&self) -> bool {
         self.ivars().downloads.get() > 0 || self.ivars().popups.borrow().iter().any(|p| !p.closed)
-    }
-
-    pub fn trust(&self) {
-        self.ivars().trusted.set(true);
     }
 
     fn is_main(&self, view: &WKWebView) -> bool {
