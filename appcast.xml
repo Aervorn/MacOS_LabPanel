@@ -4,16 +4,26 @@
     <title>LabPanel</title>
     <link>https://github.com/Aervorn/MacOS_LabPanel</link>
     <item>
-      <title>LabPanel 0.2.3</title>
-      <pubDate>Mon, 16 Nov 2026 12:35:05 +0000</pubDate>
-      <sparkle:version>5</sparkle:version>
-      <sparkle:shortVersionString>0.2.3</sparkle:shortVersionString>
+      <title>LabPanel 0.3.0</title>
+      <pubDate>Fri, 11 Dec 2026 15:07:44 +0000</pubDate>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<ul><li>New, more sober app icon.</li>
-<li>Auto-fill only fills real sign-in forms: it no longer touches other forms of a site (e.g. registry settings or the user search field in Dockhand), and stops once you're signed in until the sign-in page comes back.</li></ul>]]></description>
-      <description xml:lang="fr"><![CDATA[<ul><li>Nouvelle icône, plus sobre.</li>
-<li>Le remplissage automatique ne remplit plus que les vrais formulaires de connexion : il ne touche plus aux autres formulaires d'un site (par exemple les réglages des registres ou la recherche d'utilisateurs dans Dockhand), et s'arrête une fois connecté jusqu'au retour de la page de connexion.</li></ul>]]></description>
-      <enclosure url="https://github.com/Aervorn/MacOS_LabPanel/releases/download/v0.2.3/LabPanel-0.2.3.dmg" type="application/octet-stream" sparkle:edSignature="axrPFGeSSZWk2pFYDF7hqJ9F1j74i+ggfAgOzkOxqaIhR2SuEnTCEp/983vFQIF8GW77upwtAVjQG0cjcGJsCA==" length="3067747" />
+      <description><![CDATA[<ul><li>LabPanel is rebuilt with Tauri (Rust, React, TypeScript), with a new design. Your services, sign-ins, saved logins and general settings are carried over.</li>
+<li>New <b>Map</b> (⇧⌘K): every service at a glance, drag to reorder.</li>
+<li>Two services <b>side by side</b> (⌥-click).</li>
+<li>⌃⇥ now switches between recently used services.</li>
+<li>Redesigned Settings with an Updates page; the language applies right away.</li>
+<li>The delay before the dock hides can be set.</li>
+<li>In light mode, official icons use their regular logo.</li></ul>]]></description>
+      <description xml:lang="fr"><![CDATA[<ul><li>LabPanel est reconstruite avec Tauri (Rust, React, TypeScript), avec un nouveau design. Tes services, connexions, identifiants enregistrés et réglages généraux sont repris.</li>
+<li>Nouveau <b>Plan</b> (⇧⌘K) : tous les services d'un coup d'œil, à ranger par glisser-déposer.</li>
+<li>Deux services <b>côte à côte</b> (⌥-clic).</li>
+<li>⌃⇥ bascule désormais entre les services utilisés récemment.</li>
+<li>Réglages repensés, avec une page Mises à jour ; la langue s'applique tout de suite.</li>
+<li>Le délai avant le masquage du dock se règle.</li>
+<li>En mode clair, les icônes officielles utilisent leur logo ordinaire.</li></ul>]]></description>
+      <enclosure url="https://github.com/Aervorn/MacOS_LabPanel/releases/download/v0.3.0/LabPanel-0.3.0.dmg" type="application/octet-stream" sparkle:edSignature="K6mzPqaXFp4fbGRNCs4XDW68+X9/pTZobAaGiyWHXCZ4tQcZE1mccN9lRzfdprY/XCMgSnZAt6egFw9zf3keCw==" length="10926420" />
     </item>
   </channel>
 </rss>
