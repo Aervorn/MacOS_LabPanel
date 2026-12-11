@@ -1,0 +1,194 @@
+/* DA commune à Flux, Glypho et Nuvora : tons chauds, `light-dark()`, accent de macOS, ombres douces. */
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --accent: AccentColor;
+  --bg: light-dark(#f7f6f3, #1a1a19);
+  --bg-sidebar: light-dark(#efeeea, #151514);
+  --card: light-dark(#ffffff, #232321);
+  --card-border: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+  --selected: light-dark(#ffffff, #2a2a28);
+  --text: light-dark(#1f1f1d, #ecebe8);
+  --text-secondary: light-dark(#6b6a65, #a09f9a);
+  --text-tertiary: light-dark(#9c9b95, #6d6c68);
+  --separator: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+  --hover: light-dark(rgba(0, 0, 0, 0.045), rgba(255, 255, 255, 0.05));
+  --danger: light-dark(#d70015, #ff453a);
+  --warning: light-dark(#a35f00, #f5a524);
+  --success: light-dark(#2f9e5b, #4cc36d);
+  --shadow-segment: 0 1px 2px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.3));
+  --shadow-panel: 0 10px 24px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 13px var(--font); user-select: none; cursor: default; overflow: hidden; }
+#root { display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
+.icon { border-radius: 4px; object-fit: contain; flex: none; }
+.letter { display: inline-grid; place-items: center; color: #fff; font-weight: 600; }
+
+/* En-tête et boutons repris de Nuvora (« Nouvelle note »). */
+header {
+  height: 52px; flex: none; display: flex; align-items: center; gap: 8px;
+  /* La place des pastilles de la fenêtre */
+  padding: 0 12px 0 84px; background: var(--bg); border-bottom: 1px solid var(--separator);
+}
+.tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; padding: 6px 4px; position: relative; overflow-x: auto; scrollbar-width: none; }
+.tab {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; min-width: 32px; padding: 0 8px; border: 1px solid var(--separator); border-radius: 8px;
+  background: var(--card); box-shadow: var(--shadow-segment); font-weight: 500; white-space: nowrap;
+}
+.tab:hover { background: color-mix(in srgb, var(--text) 4%, var(--card)); }
+.tab.active {
+  padding: 0 11px; border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+}
+.tab.beside { border-color: var(--accent); }
+/* Onglet déchargé de la mémoire : atténué, comme dans Safari. */
+.tab.unloaded > :not(.dot), .entry.unloaded > .icon, .entry.unloaded > .text, .tile.unloaded .thumb { opacity: 0.45; }
+.tab:disabled { opacity: 0.4; background: var(--card); }
+.tab.loading svg { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tab .dot { position: absolute; top: -3px; right: -3px; }
+/* Sert à mesurer les boutons, jamais visible */
+.ruler { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; }
+.ruler .tab { padding: 0 11px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: transparent; flex: none; }
+.dot.online { background: var(--success); }
+.dot.certificate { background: var(--warning); }
+.dot.offline { background: var(--danger); }
+kbd { font: 10.5px var(--font); padding: 1px 5px; border-radius: 5px; background: var(--card); border: 1px solid var(--card-border); color: var(--text-tertiary); }
+.notice { font-size: 11.5px; color: var(--text-secondary); pointer-events: none; white-space: nowrap; }
+
+main { flex: 1; min-height: 0; position: relative; }
+.panes { display: flex; gap: 6px; height: 100%; }
+.pane { flex: 1; min-width: 0; display: grid; place-items: center; }
+.empty { color: var(--text-secondary); text-align: center; padding: 24px; }
+.failure { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 420px; text-align: center; }
+.failure h1 { font-size: 15px; margin: 6px 0 0; }
+.failure p { color: var(--text-secondary); margin: 0 0 6px; user-select: text; }
+.failure div { display: flex; gap: 8px; }
+.failure button { padding: 6px 14px; border-radius: 8px; background: var(--card); box-shadow: var(--shadow-segment); }
+.failure button.primary { background: var(--accent); color: #fff; }
+
+.overlay { position: absolute; inset: 0; background: var(--bg); animation: appear 0.16s ease-out; }
+@keyframes appear { from { opacity: 0; transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .overlay { animation: none; } }
+
+.plan { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 20px; }
+.search { width: min(520px, 100%); padding: 9px 14px; border-radius: 8px; border: 1px solid var(--card-border); background: var(--card); color: var(--text); font: 13px var(--font); outline-color: var(--accent); }
+.area { flex: 1; min-height: 0; width: 100%; overflow: auto; display: flex; flex-direction: column; }
+/* `margin: auto` centre la grille sans couper le haut quand il faut défiler */
+.grid { display: grid; margin: auto; }
+.tile { display: flex; flex-direction: column; gap: 5px; min-width: 0; touch-action: none; padding: 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--card-border); text-align: left; }
+.tile.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-panel); }
+.thumb { aspect-ratio: 16 / 10; width: 100%; border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: var(--bg-sidebar); }
+.thumb > img:not(.icon) { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.caption { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.caption .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms { font-size: 11px; color: var(--text-tertiary); }
+.host { font-size: 10.5px; color: var(--text-tertiary); padding-left: 12px; }
+.tile.dragged { opacity: 0.6; cursor: grabbing; }
+.strip .tile { width: 220px; }
+
+.recent { display: grid; place-items: center; }
+.strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 20px; }
+
+/* Symbole SF : le PNG noir sert de masque, la couleur est le blanc. */
+.symbol { width: 68%; height: 68%; background: #fff; mask-size: contain; mask-repeat: no-repeat; mask-position: center; }
+
+/* Réglages : à la place de toute la fenêtre, comme dans Nuvora. */
+.settings { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg); }
+.settings h1 { margin: 0 8px 0 0; font-size: 15px; font-weight: 600; }
+.spacer { flex: 1; }
+.settings-body { flex: 1; overflow-y: auto; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips .tab { padding: 0 11px; }
+.choices { padding: 10px; border: 1px dashed var(--separator); border-radius: 10px; }
+.hidden-service { opacity: 0.55; }
+/* Des groupes de lignes, libellé à gauche et réglage à droite : en colonne centrée,
+   ou sur deux colonnes pour un service (une seule si la fenêtre est étroite). */
+.columns { flex: none; width: min(1120px, 100%); margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr)); gap: 22px; align-items: start; }
+.columns > .remove { grid-column: 1 / -1; }
+.columns .column { width: 100%; min-width: 0; }
+.column { width: min(640px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.column h2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 4px 7px; font-size: 12px; font-weight: 600; color: var(--text-tertiary); }
+.column h2 .dot { display: inline-block; }
+.column > section > .note { margin: 7px 4px 0; }
+.box { border: 1px solid var(--card-border); border-radius: 12px; background: var(--card); }
+.box > * { margin: 0; padding: 10px 14px; border-top: 1px solid var(--separator); }
+.box > :first-child { border-top: 0; }
+.box > .row, .box > .field { min-height: 48px; }
+.value { color: var(--text-tertiary); user-select: text; }
+.remove { display: flex; justify-content: center; }
+.remove .confirm { align-items: center; text-align: center; }
+.release-notes { max-height: 220px; overflow: auto; white-space: pre-wrap; font: 12px/1.5 var(--font); user-select: text; }
+.settings-body .chips { justify-content: center; flex: none; }
+.settings-body > .column { flex: none; }
+.field { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; }
+.settings input:not([type]), .settings input[type="password"] {
+  min-width: 0; height: 28px; padding: 0 9px; border: 1px solid var(--separator); border-radius: 8px;
+  background: var(--bg); color: var(--text); font: 13px var(--font); outline-color: var(--accent); user-select: text;
+}
+.settings input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.note { margin: 0; font-size: 11px; line-height: 1.45; color: var(--text-tertiary); }
+.note.bad { color: var(--danger, #d1483d); }
+.mono { font-family: ui-monospace, "SF Mono", monospace; }
+.tab.danger { color: var(--danger, #d1483d); }
+.confirm { display: flex; flex-direction: column; gap: 8px; }
+.segmented { align-self: flex-start; display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--text) 7%, transparent); }
+.segmented button { height: 26px; padding: 0 12px; border-radius: 7px; font-weight: 500; }
+.segmented button[aria-pressed="true"] { background: var(--card); box-shadow: var(--shadow-segment); }
+.browser { display: flex; flex-direction: column; gap: 8px; }
+.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; max-height: 220px; overflow: auto; }
+.icons button { display: grid; place-items: center; height: 46px; border-radius: 8px; }
+.icons button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.icons img { object-fit: contain; }
+header .segmented { align-self: center; }
+
+/* Navigation par dock (vue native) : le service survolé ou affiché est nommé au centre de la barre du haut. */
+.title { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; overflow: hidden; }
+.title > * { pointer-events: none; }
+.title strong { font-weight: 600; }
+.title > span:last-child { color: var(--text-tertiary); font-size: 11.5px; }
+
+/* Sélecteur rapide : un panneau sur l'image assombrie de la page. */
+.switcher { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 56px 20px 20px; background: var(--bg); }
+.backdrop { position: absolute; inset: 0; display: flex; gap: 6px; overflow: hidden; }
+.backdrop span { flex: 1; min-width: 0; }
+.backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: top; filter: blur(4px); }
+.backdrop::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.22); }
+/* La liste et son sous-menu, centrés ensemble ; les clics à côté vont au fond, qui ferme. */
+.combo { position: relative; flex: 1; min-height: 0; width: min(796px, 100%); display: flex; align-items: flex-start; pointer-events: none; }
+.side { position: relative; align-self: stretch; flex: none; width: 236px; }
+.submenu { position: absolute; left: 6px; right: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--card-border); box-shadow: 0 12px 34px rgb(0 0 0 / 0.28); pointer-events: auto; }
+.submenu .entry { min-height: 30px; gap: 8px; }
+.entry.open { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.entry .chevron { color: var(--text-tertiary); font-size: 15px; }
+.entry.selected .chevron { color: #fff; }
+.palette { position: relative; pointer-events: auto; max-height: 100%; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; border-radius: 16px; background: var(--card); border: 1px solid var(--card-border); box-shadow: 0 18px 50px rgb(0 0 0 / 0.3); animation: drop 0.15s ease-out; }
+@keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .palette { animation: none; } }
+.palette input { height: 52px; flex: none; padding: 0 18px; border: 0; border-bottom: 1px solid var(--separator); outline: none; background: transparent; color: var(--text); font: 17px var(--font); }
+.entries { min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.entries h2 { margin: 6px 10px 2px; font-size: 11px; font-weight: 600; color: var(--text-tertiary); }
+.entry { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 5px 10px; border-radius: 10px; text-align: left; }
+.entry .text { flex: 1; min-width: 0; display: flex; flex-direction: column; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.entry small { font-size: 11px; color: var(--text-tertiary); }
+.entry .keys { min-width: 30px; text-align: right; font-size: 11px; color: var(--text-tertiary); }
+.entry.selected { background: var(--accent); color: #fff; }
+.entry.selected small, .entry.selected .keys { color: rgb(255 255 255 / 0.8); }
+
+/* « À propos », dans le même style que celui de Nuvora. */
+.about { position: relative; display: flex; flex-direction: column; align-items: center; width: min(380px, 100%); max-height: 100%; overflow-y: auto; margin: auto 0; padding: 24px 28px; text-align: center; border-radius: 16px; background: var(--card); border: 1px solid var(--card-border); box-shadow: 0 18px 50px rgb(0 0 0 / 0.3); animation: drop 0.15s ease-out; }
+.about > * { flex: none; }
+.about h2 { margin: 6px 0 0; font-size: 26px; font-weight: 700; }
+.about p { margin: 14px 0 0; font-size: 12px; line-height: 1.45; }
+.about .version { margin-top: 2px; color: var(--text-tertiary); user-select: text; }
+.about .credits { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--separator); font-size: 11px; color: var(--text-tertiary); }
+.about button { color: var(--accent); }
+.about .credits button { padding: 0; font: inherit; }
+.about .source { margin-top: 14px; }

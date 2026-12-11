@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Ce que la page de l'habillage a le droit d'appeler (les pages des services n'ont aucun pont)",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}

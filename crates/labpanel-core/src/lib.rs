@@ -1,0 +1,523 @@
+//! Logique de LabPanel sans interface ni macOS, portée de `LabPanel/Core` (version Swift).
+
+pub mod i18n;
+pub use i18n::tr;
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// Type de service : il ne sert qu'à pré-remplir, tout reste modifiable.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Kind {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub symbol: &'static str,
+    pub color: &'static str,
+    /// Nom de l'icône officielle dans Dashboard Icons.
+    pub slug: Option<&'static str>,
+    pub keeps_alive: bool,
+    /// HTTPS par défaut et certificat auto-signé accepté.
+    pub secure: bool,
+    pub example: &'static str,
+}
+
+macro_rules! kind {
+    ($id:literal, $name:literal, $symbol:literal, $color:literal, $slug:expr, $alive:literal, $secure:literal, $example:literal) => {
+        Kind {
+            id: $id,
+            name: $name,
+            symbol: $symbol,
+            color: $color,
+            slug: $slug,
+            keeps_alive: $alive,
+            secure: $secure,
+            example: $example,
+        }
+    };
+}
+
+#[rustfmt::skip]
+pub const KINDS: [Kind; 10] = [
+    kind!("unifi", "UniFi", "wifi.router", "#006FFF", Some("unifi"), false, true, "https://192.168.1.1"),
+    kind!("dsm", "DSM", "externaldrive.connected.to.line.below", "#4A5BD4", Some("synology-dsm"), false, true, "https://nas.local:5001"),
+    kind!("proxmox", "Proxmox", "server.rack", "#E57000", Some("proxmox"), true, true, "https://pve.local:8006"),
+    kind!("dockhand", "Dockhand", "shippingbox", "#1D9BF0", Some("dockhand"), false, false, "http://nas.local:3000"),
+    kind!("adguard", "AdGuard", "shield.lefthalf.filled", "#3DAA5C", Some("adguard-home"), false, false, "http://192.168.1.2:3000"),
+    kind!("npm", "NPM", "arrow.triangle.branch", "#F15833", Some("nginx-proxy-manager"), false, false, "http://nas.local:81"),
+    kind!("nut", "NUT", "bolt.batteryblock", "#9B5DE5", Some("network-ups-tools"), false, false, "http://nas.local:8080"),
+    kind!("homeAssistant", "Home Assistant", "house", "#18BCF2", Some("home-assistant"), false, false, "http://homeassistant.local:8123"),
+    kind!("zigbee2mqtt", "Zigbee2MQTT", "dot.radiowaves.left.and.right", "#E8B100", Some("zigbee2mqtt"), false, false, "http://nas.local:8080"),
+    kind!("custom", "Service", "globe", "#6B7280", None, false, false, "http://192.168.1.10:8080"),
+];
+
+/// Le type demandé, ou « personnalisé » s'il est inconnu.
+pub fn kind(id: &str) -> &'static Kind {
+    KINDS.iter().find(|k| k.id == id).unwrap_or(&KINDS[KINDS.len() - 1])
+}
+
+/// Icône choisie, au format écrit par Swift : `{"dashboard":{"slug":"proxmox"}}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IconSource {
+    Symbol {},
+    Dashboard { slug: String },
+    File { name: String },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AutoLogin {
+    #[default]
+    Off,
+    Fill,
+    FillAndSubmit,
+}
+
+/// Un service tel qu'il est enregistré, au même format que la version Swift (`services.v1`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", from = "RawService")]
+pub struct StoredService {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    /// Adresse telle que saisie (le schéma est complété pour l'ouvrir).
+    pub address: String,
+    pub icon: IconSource,
+    pub symbol_name: String,
+    pub color_hex: String,
+    pub is_visible: bool,
+    pub allows_self_signed_certificate: bool,
+    pub zoom: f64,
+    pub keeps_alive: bool,
+    pub auto_login: AutoLogin,
+    /// Page sans thème sombre : l'app l'assombrit quand elle est en mode sombre.
+    pub darkens: bool,
+}
+
+/// Décodage tolérant : une clé absente ou inconnue ne fait pas perdre les réglages.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawService {
+    id: String,
+    #[serde(default)]
+    kind: String,
+    name: Option<String>,
+    #[serde(default)]
+    address: String,
+    icon: Option<serde_json::Value>,
+    symbol_name: Option<String>,
+    color_hex: Option<String>,
+    is_visible: Option<bool>,
+    allows_self_signed_certificate: Option<bool>,
+    zoom: Option<f64>,
+    keeps_alive: Option<bool>,
+    auto_login: Option<serde_json::Value>,
+    darkens: Option<bool>,
+}
+
+impl From<RawService> for StoredService {
+    fn from(raw: RawService) -> Self {
+        let defaults = StoredService::new(&raw.kind, raw.id);
+        StoredService {
+            name: raw.name.unwrap_or(defaults.name),
+            address: raw.address,
+            icon: raw
+                .icon
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or(defaults.icon),
+            symbol_name: raw.symbol_name.unwrap_or(defaults.symbol_name),
+            color_hex: raw.color_hex.unwrap_or(defaults.color_hex),
+            is_visible: raw.is_visible.unwrap_or(true),
+            allows_self_signed_certificate: raw
+                .allows_self_signed_certificate
+                .unwrap_or(defaults.allows_self_signed_certificate),
+            zoom: raw.zoom.unwrap_or(1.0),
+            keeps_alive: raw.keeps_alive.unwrap_or(defaults.keeps_alive),
+            auto_login: raw
+                .auto_login
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default(),
+            darkens: raw.darkens.unwrap_or(false),
+            id: defaults.id,
+            kind: defaults.kind,
+        }
+    }
+}
+
+impl StoredService {
+    /// Un service neuf, sans adresse.
+    pub fn new(kind_id: &str, id: String) -> Self {
+        let kind = kind(kind_id);
+        StoredService {
+            id,
+            kind: kind.id.into(),
+            name: kind.name.into(),
+            address: String::new(),
+            icon: match kind.slug {
+                Some(slug) => IconSource::Dashboard { slug: slug.into() },
+                None => IconSource::Symbol {},
+            },
+            symbol_name: kind.symbol.into(),
+            color_hex: kind.color.into(),
+            is_visible: true,
+            allows_self_signed_certificate: kind.secure,
+            zoom: 1.0,
+            keeps_alive: kind.keeps_alive,
+            auto_login: AutoLogin::Off,
+            darkens: false,
+        }
+    }
+}
+
+/// Service prêt à afficher : les réglages, plus l'adresse complète et son hôte.
+#[derive(Debug, Clone, Serialize)]
+pub struct Service {
+    #[serde(flatten)]
+    pub config: StoredService,
+    pub url: Option<String>,
+    pub host: Option<String>,
+}
+
+impl std::ops::Deref for Service {
+    type Target = StoredService;
+    fn deref(&self) -> &StoredService {
+        &self.config
+    }
+}
+
+impl From<StoredService> for Service {
+    fn from(config: StoredService) -> Self {
+        let url = normalize_url(&config.address, kind(&config.kind).secure);
+        let host = url
+            .as_deref()
+            .and_then(|u| url::Url::parse(u).ok())
+            .and_then(|u| u.host_str().map(str::to_owned));
+        Service { config, url, host }
+    }
+}
+
+/// Les neuf services de départ, sans adresse.
+pub fn default_services(mut new_id: impl FnMut() -> String) -> Vec<StoredService> {
+    KINDS
+        .iter()
+        .filter(|k| k.id != "custom")
+        .map(|k| StoredService::new(k.id, new_id()))
+        .collect()
+}
+
+/// Faut-il recréer la page ? Le reste (nom, couleur, zoom, remplissage) s'applique sans la perdre.
+pub fn needs_new_page(old: &Service, new: &Service) -> bool {
+    old.url != new.url
+        || old.allows_self_signed_certificate != new.allows_self_signed_certificate
+        || old.darkens != new.darkens
+        || (old.is_visible && !new.is_visible)
+}
+
+pub fn parse_services(json: &[u8]) -> Result<Vec<StoredService>, serde_json::Error> {
+    serde_json::from_slice(json)
+}
+
+/// Complète l'adresse saisie : `pve.local:8006` → `https://pve.local:8006/`.
+pub fn normalize_url(input: &str, prefer_https: bool) -> Option<String> {
+    let text = input.trim();
+    if text.is_empty() || text.contains(' ') {
+        return None;
+    }
+    let full = if text.contains("://") {
+        text.to_owned()
+    } else {
+        let port = url::Url::parse(&format!("http://{text}")).ok().and_then(|u| u.port());
+        let https = prefer_https || matches!(port, Some(443 | 5001 | 8006 | 8443 | 9443));
+        format!("{}://{text}", if https { "https" } else { "http" })
+    };
+    let url = url::Url::parse(&full).ok()?;
+    let valid = matches!(url.scheme(), "http" | "https") && url.host_str().is_some_and(|h| !h.is_empty());
+    valid.then(|| url.into())
+}
+
+/// Une validation automatique au plus par période : un mauvais mot de passe ne bloque pas le compte.
+#[derive(Debug, Default)]
+pub struct AutoSubmitGuard {
+    last: Option<Instant>,
+}
+
+impl AutoSubmitGuard {
+    pub const PERIOD: Duration = Duration::from_secs(120);
+
+    pub fn allow(&mut self, now: Instant) -> bool {
+        if self.last.is_some_and(|t| now.duration_since(t) < Self::PERIOD) {
+            return false;
+        }
+        self.last = Some(now);
+        true
+    }
+}
+
+/// Codes `NSURLError…` dus au certificat du serveur.
+pub fn is_certificate_error(code: isize) -> bool {
+    matches!(code, -1204..=-1200)
+}
+
+/// Navigation remplacée par une autre, ou page confiée à un téléchargement : pas une erreur.
+pub fn is_benign_error(domain: &str, code: isize) -> bool {
+    (domain == "NSURLErrorDomain" && code == -999) || (domain == "WebKitErrorDomain" && code == 102)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Availability {
+    Online {
+        ms: u32,
+    },
+    Certificate,
+    /// `code` : code de sortie de `curl`, affiché dans l'info-bulle pour comprendre la panne.
+    Offline {
+        code: i32,
+    },
+}
+
+/// Résultat de `curl -w "%{http_code} %{time_starttransfer}"`. Dès qu'une réponse HTTP arrive,
+/// le service est en ligne, même si la page n'a pas fini de se télécharger (comme la version Swift).
+pub fn availability_from_curl(exit_code: Option<i32>, stdout: &str) -> Availability {
+    let mut fields = stdout.split_whitespace();
+    let http: u32 = fields.next().and_then(|f| f.parse().ok()).unwrap_or(0);
+    if http > 0 {
+        let seconds: f64 = fields
+            .next()
+            .and_then(|f| f.replace(',', ".").parse().ok())
+            .unwrap_or(0.0);
+        return Availability::Online {
+            ms: (seconds * 1000.0).round() as u32,
+        };
+    }
+    match exit_code {
+        Some(51 | 60) => Availability::Certificate,
+        code => Availability::Offline {
+            code: code.unwrap_or(-1),
+        },
+    }
+}
+
+/// Grossissement d'une icône du dock selon sa distance au pointeur, comptée en places :
+/// les valeurs de la version Swift (1,45 survolée, 1,2 puis 1,06 pour les voisines), reliées en continu.
+pub fn dock_magnification(distance: f64) -> f64 {
+    const STEPS: [f64; 4] = [1.45, 1.2, 1.06, 1.0];
+    let distance = distance.abs();
+    let step = distance.floor() as usize;
+    match (STEPS.get(step), STEPS.get(step + 1)) {
+        (Some(from), Some(to)) => from + (to - from) * distance.fract(),
+        _ => 1.0,
+    }
+}
+
+/// Raccourci accepté pour le sélecteur rapide ou le Plan : `none`, ou une lettre avec `Cmd` ou `Ctrl`
+/// (`Alt+Shift+Cmd+K`). Un texte invalide empêcherait de construire les menus.
+pub fn is_valid_shortcut(text: &str) -> bool {
+    if text == "none" {
+        return true;
+    }
+    let mut parts: Vec<&str> = text.split('+').collect();
+    let letter = parts.pop().unwrap_or_default();
+    letter.len() == 1
+        && letter.chars().all(|c| c.is_ascii_uppercase())
+        && parts.iter().all(|p| ["Cmd", "Ctrl", "Alt", "Shift"].contains(p))
+        && parts.iter().any(|p| ["Cmd", "Ctrl"].contains(p))
+}
+
+/// Un onglet inactif depuis `idle_secs` doit-il être déchargé ? `delay_minutes` à 0 : jamais.
+/// `urgent` : le Mac manque de mémoire, on n'attend plus.
+pub fn should_unload(idle_secs: u64, delay_minutes: u64, urgent: bool) -> bool {
+    delay_minutes > 0 && (urgent || idle_secs >= delay_minutes * 60)
+}
+
+/// Réponse de `sysctl kern.memorystatus_vm_pressure_level` : 1 normal, 2 alerte, 4 critique.
+pub fn is_memory_low(output: &str) -> bool {
+    output.trim().parse::<u32>().is_ok_and(|level| level >= 2)
+}
+
+/// Chemin libre dans `folder` pour un téléchargement : `a.zip`, puis `a 2.zip`…
+pub fn unique_destination(folder: &Path, suggested: &str) -> PathBuf {
+    let name = Path::new(suggested)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("download");
+    let first = folder.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let path = Path::new(name);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+    let ext = path.extension().and_then(|s| s.to_str());
+    (2..)
+        .map(|i| match ext {
+            Some(ext) => folder.join(format!("{stem} {i}.{ext}")),
+            None => folder.join(format!("{stem} {i}")),
+        })
+        .find(|p| !p.exists())
+        .expect("suite infinie")
+}
+
+/// Range les services cités dans `order` aux places qu'ils occupent ; les autres ne bougent pas.
+pub fn apply_order(services: &mut [StoredService], order: &[String]) {
+    let rank = |s: &StoredService| order.iter().position(|id| *id == s.id);
+    let mut listed: Vec<StoredService> = services.iter().filter(|s| rank(s).is_some()).cloned().collect();
+    listed.sort_by_key(|s| rank(s));
+    let mut next = listed.into_iter();
+    for slot in services.iter_mut() {
+        if rank(slot).is_some() {
+            if let Some(service) = next.next() {
+                *slot = service;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unloading() {
+        assert!(!should_unload(10_000, 0, true));
+        assert!(!should_unload(299, 5, false));
+        assert!(should_unload(300, 5, false));
+        assert!(should_unload(0, 30, true));
+        assert!(!is_memory_low("1\n"));
+        assert!(is_memory_low("2\n"));
+        assert!(is_memory_low("4"));
+        assert!(!is_memory_low(""));
+    }
+
+    #[test]
+    fn range_les_services() {
+        let json = br##"[
+            {"id":"A","kind":"custom","name":"a","address":"a","colorHex":"#000000"},
+            {"id":"B","kind":"custom","name":"b","address":"b","colorHex":"#000000"},
+            {"id":"C","kind":"custom","name":"c","address":"c","colorHex":"#000000"}
+        ]"##;
+        let mut services = parse_services(json).unwrap();
+        apply_order(&mut services, &["C".into(), "inconnu".into(), "A".into()]);
+        let ids: Vec<&str> = services.iter().map(|s| s.id.as_str()).collect();
+        // B n'est pas cité : il garde sa place, C et A s'échangent.
+        assert_eq!(ids, ["C", "B", "A"]);
+    }
+
+    #[test]
+    fn lit_les_reglages_swift() {
+        let json = br##"[
+          {"id":"A","kind":"proxmox","name":"PVE","address":"pve.local:8006","icon":{"dashboard":{"slug":"proxmox"}},
+           "colorHex":"#E57000","isVisible":true,"zoom":1.1,"autoLogin":"fillAndSubmit"},
+          {"id":"B","kind":"custom","address":"","icon":{"symbol":{}}}
+        ]"##;
+        let services: Vec<Service> = parse_services(json).unwrap().into_iter().map(Service::from).collect();
+        assert_eq!(services[0].url.as_deref(), Some("https://pve.local:8006/"));
+        assert_eq!(services[0].host.as_deref(), Some("pve.local"));
+        assert_eq!(services[0].icon, IconSource::Dashboard { slug: "proxmox".into() });
+        assert!(services[0].allows_self_signed_certificate && services[0].keeps_alive);
+        assert_eq!(services[0].auto_login, AutoLogin::FillAndSubmit);
+        assert!(services[1].url.is_none() && services[1].icon == IconSource::Symbol {});
+        assert_eq!(services[1].auto_login, AutoLogin::Off);
+    }
+
+    #[test]
+    fn complete_les_adresses() {
+        assert_eq!(
+            normalize_url("nas.local:3000", false).as_deref(),
+            Some("http://nas.local:3000/")
+        );
+        assert_eq!(
+            normalize_url("nas.local:5001", false).as_deref(),
+            Some("https://nas.local:5001/")
+        );
+        assert_eq!(
+            normalize_url("192.168.1.1", true).as_deref(),
+            Some("https://192.168.1.1/")
+        );
+        assert_eq!(normalize_url("ftp://nas", false), None);
+        assert_eq!(normalize_url("  ", false), None);
+    }
+
+    #[test]
+    fn une_validation_par_periode() {
+        let mut guard = AutoSubmitGuard::default();
+        let now = Instant::now();
+        assert!(guard.allow(now));
+        assert!(!guard.allow(now + Duration::from_secs(119)));
+        assert!(guard.allow(now + Duration::from_secs(120)));
+    }
+
+    #[test]
+    fn classe_les_erreurs() {
+        assert!(is_certificate_error(-1202));
+        assert!(!is_certificate_error(-1004));
+        assert!(is_benign_error("NSURLErrorDomain", -999));
+        assert_eq!(
+            availability_from_curl(Some(0), "200 0.012"),
+            Availability::Online { ms: 12 }
+        );
+        // Page trop longue à finir : la réponse est arrivée, le service est en ligne.
+        assert_eq!(
+            availability_from_curl(Some(28), "401 0,5"),
+            Availability::Online { ms: 500 }
+        );
+        assert_eq!(availability_from_curl(Some(60), "000 0"), Availability::Certificate);
+        assert_eq!(
+            availability_from_curl(Some(7), "000 0"),
+            Availability::Offline { code: 7 }
+        );
+    }
+
+    #[test]
+    fn grossit_les_icones_proches() {
+        assert_eq!(dock_magnification(0.0), 1.45);
+        assert_eq!(dock_magnification(-1.0), 1.2);
+        assert!((dock_magnification(0.5) - 1.325).abs() < 1e-9);
+        assert_eq!(dock_magnification(3.0), 1.0);
+        assert_eq!(dock_magnification(12.4), 1.0);
+    }
+
+    #[test]
+    fn valide_les_raccourcis() {
+        assert!(is_valid_shortcut("none"));
+        assert!(is_valid_shortcut("Cmd+K"));
+        assert!(is_valid_shortcut("Ctrl+Alt+Shift+Cmd+P"));
+        for wrong in ["", "K", "Shift+K", "Cmd+", "Cmd+1", "Cmd+KK", "Super+K"] {
+            assert!(!is_valid_shortcut(wrong), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn destination_sans_ecraser() {
+        let dir = std::env::temp_dir().join(format!("labpanel-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.zip"), b"x").unwrap();
+        assert_eq!(unique_destination(&dir, "a.zip"), dir.join("a 2.zip"));
+        assert_eq!(unique_destination(&dir, "../b.zip"), dir.join("b.zip"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn relit_ce_qu_il_ecrit() {
+        let service = StoredService::new("proxmox", "X".into());
+        let json = serde_json::to_string(&service).unwrap();
+        assert!(json.contains(r#""icon":{"dashboard":{"slug":"proxmox"}}"#));
+        assert!(json.contains(r#""allowsSelfSignedCertificate":true"#));
+        assert!(json.contains(r#""autoLogin":"off""#));
+        assert_eq!(parse_services(format!("[{json}]").as_bytes()).unwrap(), [service]);
+    }
+
+    #[test]
+    fn ne_recree_la_page_que_si_necessaire() {
+        let mut stored = StoredService::new("dsm", "X".into());
+        stored.address = "nas.local:5001".into();
+        let old = Service::from(stored.clone());
+        stored.name = "NAS".into();
+        stored.zoom = 1.2;
+        assert!(!needs_new_page(&old, &Service::from(stored.clone())));
+        stored.allows_self_signed_certificate = false;
+        assert!(needs_new_page(&old, &Service::from(stored.clone())));
+        assert_eq!(default_services(|| "Y".into()).len(), 9);
+    }
+}

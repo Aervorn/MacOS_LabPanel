@@ -1,0 +1,554 @@
+import { locale, t, type Language } from "./i18n";
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState, type ReactNode } from "react";
+import { cleanSlug, DEFAULT_PLAN_SHORTCUT, DEFAULT_SHORTCUT, searchIcons, statusLabel, type AutoLogin, type Kind, type Service } from "./lib";
+import { CDN, ServiceIcon } from "./ServiceIcon";
+import type { BarMode } from "./TabBar";
+import type { Status } from "./types";
+import { ShortcutRecorder } from "./ShortcutRecorder";
+import type { Updates } from "./updates";
+
+export type Appearance = "system" | "light" | "dark";
+export type SettingsTab = "services" | "general" | "updates";
+
+interface Props {
+  services: Service[];
+  kinds: Kind[];
+  status: Record<string, Status>;
+  initial: string | null;
+  bar: BarMode;
+  appearance: Appearance;
+  language: Language;
+  onLanguage: (language: Language) => void;
+  availability: boolean;
+  dockHides: boolean;
+  onDockHides: (on: boolean) => void;
+  dockDelay: string;
+  shortcut: string;
+  onShortcut: (value: string) => void;
+  unload: string;
+  onUnload: (minutes: string) => void;
+  planShortcut: string;
+  onPlanShortcut: (value: string) => void;
+  onDockDelay: (delay: string) => void;
+  onUpdate: (id: string, patch: Partial<Service>) => void;
+  onAdd: (kind: string) => Promise<string>;
+  onRemove: (id: string) => void;
+  onForget: (id: string) => void;
+  onBar: (bar: BarMode) => void;
+  onAppearance: (appearance: Appearance) => void;
+  onAvailability: (on: boolean) => void;
+  /** Page demandée à l'ouverture ; un nouvel objet à chaque demande. */
+  request: { tab?: SettingsTab };
+  version: string;
+  updates: Updates;
+  checksUpdates: boolean;
+  onChecksUpdates: (on: boolean) => void;
+  onClose: () => void;
+}
+
+/** Réglages (⌘,), affichés à la place des pages. Chaque choix s'enregistre tout de suite. */
+export function Settings(props: Props) {
+  const { services, kinds, onClose } = props;
+  const [tab, setTab] = useState<SettingsTab>(props.request.tab ?? "services");
+  // « Rechercher les mises à jour » depuis le menu, réglages déjà ouverts.
+  useEffect(() => { if (props.request.tab) setTab(props.request.tab); }, [props.request]);
+  const [editing, setEditing] = useState(props.initial ?? services[0]?.id ?? null);
+  const [adding, setAdding] = useState(false);
+  const service = services.find((s) => s.id === editing) ?? services[0];
+
+  /** Un champ en cours de saisie s'enregistre en perdant le clavier. */
+  const close = () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    onClose();
+  };
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      if (adding) setAdding(false);
+      else close();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  return (
+    <div className="settings">
+      <header data-tauri-drag-region>
+        <h1 data-tauri-drag-region>{t("Réglages")}</h1>
+        <Segmented value={tab} onChange={setTab}
+          options={[["services", "Services"], ["general", t("Général")], ["updates", t("Mises à jour")]]} />
+        <span className="spacer" data-tauri-drag-region />
+        <button className="tab" onClick={close}>{t("Terminé")}</button>
+      </header>
+
+      <div className="settings-body">
+        {tab === "general" ? <General {...props} /> : tab === "updates" ? <UpdatesPage {...props} /> : (
+          <>
+            <div className="chips">
+              {services.map((s) => (
+                <button key={s.id} className={s.id === service?.id ? "tab active" : s.isVisible ? "tab" : "tab hidden-service"}
+                  title={s.url ?? t("Adresse à saisir")} onClick={() => setEditing(s.id)}>
+                  <ServiceIcon service={s} size={16} />
+                  {s.name}
+                  {!s.url && <span className="dot certificate" />}
+                </button>
+              ))}
+              <button className="tab" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t("+ Ajouter")}</button>
+            </div>
+            {adding && (
+              <div className="chips choices">
+                {kinds.map((kind) => (
+                  <button key={kind.id} className="tab"
+                    onClick={() => { setAdding(false); props.onAdd(kind.id).then(setEditing); }}>
+                    {kind.id === "custom" ? t("Service personnalisé") : kind.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {service
+              ? <Editor key={service.id} {...props} service={service}
+                  kind={kinds.find((k) => k.id === service.kind) ?? kinds[kinds.length - 1]} />
+              : <p className="note">{t("Aucun service : ajoutes-en un.")}</p>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function General({ unload, onUnload, language, onLanguage, bar, appearance, availability, dockHides, onDockHides, dockDelay, onDockDelay, shortcut, onShortcut, planShortcut, onPlanShortcut, onBar, onAppearance, onAvailability }: Props) {
+  return (
+    <div className="column">
+      <Section title={t("Apparence")}
+        footer={t("Les pages qui le permettent (Home Assistant, AdGuard, Zigbee2MQTT…) suivent aussi le mode clair ou sombre.")}>
+        <Line label={t("Thème")}>
+          <Segmented value={appearance} onChange={onAppearance}
+            options={[["system", t("Automatique")], ["light", t("Clair")], ["dark", t("Sombre")]]} />
+        </Line>
+      </Section>
+      <Section title={t("Langue")}
+        footer={t("Automatique suit la langue du Mac. Les boîtes de dialogue de macOS suivent ce choix au prochain lancement.")}>
+        <Line label={t("Langue de l'interface")}>
+          <Segmented value={language} onChange={onLanguage}
+            options={[["system", t("Automatique")], ["fr", "Français"], ["en", "English"]]} />
+        </Line>
+      </Section>
+      <Section title={t("Navigation")}
+        footer={bar === "dock" ? t("Masqué, le dock apparaît quand le pointeur touche le bas de la fenêtre. Toujours affiché, il cache le bas de la page.") : undefined}>
+        <Line label={t("Style")}>
+          <Segmented value={bar} onChange={onBar}
+            options={[["icons", t("Icônes")], ["names", t("Noms")], ["dock", t("Dock en bas")]]} />
+        </Line>
+        {bar === "dock" && <Toggle label={t("Masquer le dock automatiquement")} checked={dockHides} onChange={onDockHides} />}
+        {bar === "dock" && dockHides && (
+          <Line label={t("Délai avant de se masquer")}>
+            <Segmented value={dockDelay} onChange={onDockDelay}
+              options={[["0.2", t("0,2 s")], ["0.5", t("0,5 s")], ["1", t("1 s")], ["2", t("2 s")]]} />
+          </Line>
+        )}
+      </Section>
+      <Section title={t("Raccourcis clavier")}
+        footer={t("Si une page utilise déjà un raccourci (⌘K dans Dockhand, par exemple), choisis-en un autre ou aucun : la touche reviendra à la page.")}>
+        <Line label={t("Sélecteur rapide")}>
+          <ShortcutRecorder value={shortcut} fallback={DEFAULT_SHORTCUT} taken={planShortcut} onChange={onShortcut} />
+        </Line>
+        <Line label={t("Le Plan")}>
+          <ShortcutRecorder value={planShortcut} fallback={DEFAULT_PLAN_SHORTCUT} taken={shortcut} onChange={onPlanShortcut} />
+        </Line>
+      </Section>
+      <Section title={t("Mémoire")}
+        footer={t("Un onglet déchargé libère sa mémoire et apparaît atténué ; il se rouvre à la même page. Si le Mac manque de mémoire, les onglets en arrière-plan sont déchargés sans attendre.")}>
+        <Line label={t("Décharger les onglets inactifs")}>
+          <Segmented value={unload} onChange={onUnload}
+            options={[["0", t("Jamais")], ["5", t("5 min")], ["15", t("15 min")], ["30", t("30 min")], ["60", t("1 h")]]} />
+        </Line>
+      </Section>
+      <Section title={t("Disponibilité")}
+        footer={t("Pastille verte si le service répond, orange si son certificat n'est pas accepté, rouge s'il ne répond pas.")}>
+        <Toggle label={t("Vérifier chaque minute que les services répondent")} checked={availability} onChange={onAvailability} />
+      </Section>
+    </div>
+  );
+}
+
+function UpdatesPage({ version, updates, checksUpdates, onChecksUpdates }: Props) {
+  const { state, check, install, development } = updates;
+  const busy = state.status === "checking" || state.status === "installing";
+  const last = state.lastCheck
+    ? new Date(state.lastCheck).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })
+    : t("jamais");
+  return (
+    <div className="column">
+      <Section title={t("Mises à jour")}
+        footer={development
+          ? t("Version de développement : la recherche automatique et l'installation sont désactivées.")
+          : t("Rien ne s'installe sans ton accord.")}>
+        <Line label={t("Version installée")}><span className="value">{version}</span></Line>
+        <Toggle label={t("Rechercher automatiquement chaque jour")} checked={checksUpdates} onChange={onChecksUpdates} />
+        <Line label={t("Dernière recherche")}><span className="value">{last}</span></Line>
+        <div className="row">
+          <span className={state.status === "error" ? "note bad" : "note"}>
+            {state.status === "checking" ? t("Recherche…")
+              : state.status === "upToDate" ? t("LabPanel est à jour.")
+              : state.status === "error" ? state.error : ""}
+          </span>
+          <span className="spacer" />
+          <button className="tab" disabled={busy} onClick={() => check()}>{t("Rechercher maintenant")}</button>
+        </div>
+      </Section>
+      {(state.status === "available" || state.status === "installing") && (
+        <Section title={t("LabPanel {version} est disponible", { version: state.version! })}>
+          {state.notes && <pre className="release-notes">{state.notes}</pre>}
+          <div className="row">
+            <span className="note">
+              {state.status === "installing"
+                ? state.progress === null ? t("Téléchargement…") : t("Téléchargement… {percent} %", { percent: Math.round(state.progress * 100) })
+                : ""}
+            </span>
+            <span className="spacer" />
+            <button className="tab active" disabled={busy || development} onClick={install}>{t("Installer et relancer")}</button>
+          </div>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function Editor({ service, kind, status, onUpdate, onRemove, onForget }: Props & { service: Service; kind: Kind }) {
+  const id = service.id;
+  const update = (patch: Partial<Service>) => onUpdate(id, patch);
+  const [name, setName] = useState(service.name);
+  // L'adresse n'est appliquée qu'à la validation : sinon chaque frappe rechargerait la page.
+  const [address, setAddress] = useState(service.address);
+  const [preview, setPreview] = useState<string | null>(null);
+  const changed = address.trim() !== service.address;
+  const valid = !address.trim() || !!preview;
+
+  useEffect(() => {
+    invoke<string | null>("complete_address", { address, kind: service.kind }).then(setPreview);
+  }, [address]);
+
+  const apply = () => valid && update({ address: address.trim() });
+  const saveName = () => name !== service.name && update({ name });
+  const state = status[id];
+
+  return (
+    <div className="columns">
+      <div className="column">
+      <Section title={t("Service")} aside={state && (
+        <span className="note"><span className={`dot ${state.state}`} /> {statusLabel(state)}</span>
+      )}>
+        <label className="field">
+          {t("Nom")}
+          <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName}
+            onKeyDown={(e) => e.key === "Enter" && saveName()} />
+        </label>
+        <label className="field">
+          {t("Adresse")}
+          <input value={address} placeholder={kind.example} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+            onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === "Enter" && apply()} />
+        </label>
+        {changed && (
+          <div className="row">
+            <span className={valid ? "note mono" : "note bad"}>
+              {valid ? (preview ? `→ ${preview}` : "") : t("Adresse non valable : http(s)://hôte[:port]")}
+            </span>
+            <span className="spacer" />
+            <button className="tab" onClick={() => setAddress(service.address)}>{t("Annuler")}</button>
+            <button className="tab active" disabled={!valid} onClick={apply}>{t("Appliquer")}</button>
+          </div>
+        )}
+        <Toggle label={t("Afficher l'onglet")} checked={service.isVisible} onChange={(isVisible) => update({ isVisible })} />
+      </Section>
+
+      <Autofill service={service} update={update} />
+      </div>
+
+      <div className="column">
+        <Section title={t("Icône et couleur")}>
+          <IconRows service={service} kind={kind} update={update} />
+        </Section>
+        <Section title={t("Avancé")}>
+          <Toggle label={t("Accepter un certificat auto-signé")} checked={service.allowsSelfSignedCertificate}
+            onChange={(allowsSelfSignedCertificate) => update({ allowsSelfSignedCertificate })} />
+          <Toggle label={t("Ne jamais décharger cet onglet")} checked={service.keepsAlive}
+            onChange={(keepsAlive) => update({ keepsAlive })} />
+          <div>
+            <Toggle label={t("Assombrir la page en mode sombre")} checked={service.darkens} onChange={(darkens) => update({ darkens })} />
+            <p className="note">{t("Pour une page qui reste blanche. À laisser décoché si elle a son propre thème sombre.")}</p>
+          </div>
+          <div className="row">
+            {t("Zoom de la page")}
+            <span className="spacer" />
+            <span className="value">{Math.round(service.zoom * 100)} %</span>
+            <button className="tab" aria-label={t("Réduire")} disabled={service.zoom <= 0.5}
+              onClick={() => update({ zoom: Math.round(service.zoom * 10 - 1) / 10 })}>−</button>
+            <button className="tab" aria-label={t("Agrandir")} disabled={service.zoom >= 2}
+              onClick={() => update({ zoom: Math.round(service.zoom * 10 + 1) / 10 })}>+</button>
+          </div>
+          <div>
+            <Confirm label={t("Effacer les cookies et les données…")} confirm={t("Effacer")}
+              warning={t("Tu seras déconnecté de ce service, aussi dans LabPanel 0.2.3.")} onConfirm={() => onForget(id)} />
+          </div>
+        </Section>
+      </div>
+
+      <div className="remove">
+        <Confirm label={t("Supprimer {name}…", { name: service.name })} confirm={t("Supprimer")}
+          warning={t("Son onglet disparaît, et ses cookies et son identifiant enregistré sont effacés, aussi pour LabPanel 0.2.3.")}
+          onConfirm={() => onRemove(id)} />
+      </div>
+    </div>
+  );
+}
+
+function IconRows({ service, kind, update }: { service: Service; kind: Kind; update: (patch: Partial<Service>) => void }) {
+  const mode = "dashboard" in service.icon ? "official" : "symbol" in service.icon ? "symbol" : "image";
+  const current = "dashboard" in service.icon ? service.icon.dashboard.slug : "";
+  const suggested = kind.slug ?? cleanSlug(service.name).replace(/ /g, "-");
+  const [browsing, setBrowsing] = useState(false);
+  const [symbol, setSymbol] = useState(service.symbolName);
+  const [error, setError] = useState("");
+
+  const saveSymbol = () => symbol !== service.symbolName && update({ symbolName: symbol.trim() });
+
+  const choose = () =>
+    invoke<string | null>("choose_icon")
+      .then((name) => { setError(""); if (name) update({ icon: { file: { name } } }); })
+      .catch((e) => setError(String(e)));
+
+  function select(next: "official" | "symbol" | "image") {
+    setBrowsing(false);
+    if (next === "official") update({ icon: { dashboard: { slug: suggested } } });
+    else if (next === "symbol") update({ icon: { symbol: {} } });
+    else choose();
+  }
+
+  return (
+    <>
+      <Line label={t("Icône")}>
+        <ServiceIcon service={service} size={26} />
+        <Segmented value={mode} onChange={select}
+          options={[["official", t("Officielle")], ["symbol", t("Symbole")], ["image", "Image"]]} />
+      </Line>
+      {mode === "official" && (
+        <>
+          <div className="row">
+            <span className="mono">{current}</span>
+            <span className="spacer" />
+            <button className="tab" onClick={() => setBrowsing(!browsing)}>{browsing ? t("Fermer") : t("Parcourir…")}</button>
+          </div>
+          {browsing && <IconBrowser initial={current} onPick={(slug) => { setBrowsing(false); update({ icon: { dashboard: { slug } } }); }} />}
+        </>
+      )}
+      {mode === "symbol" && (
+        <label className="field">
+          {t("Symbole SF")}
+          <input className="mono" value={symbol} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+            onChange={(e) => setSymbol(e.target.value)}
+            onBlur={saveSymbol} onKeyDown={(e) => e.key === "Enter" && saveSymbol()} />
+        </label>
+      )}
+      {mode === "image" && <div className="row"><button className="tab" onClick={choose}>{t("Choisir une autre image…")}</button></div>}
+      {error && <p className="note bad">{error}</p>}
+      <label className="row">
+        {t("Couleur")}
+        <span className="spacer" />
+        <input type="color" value={service.colorHex.toLowerCase()}
+          onChange={(e) => update({ colorHex: e.target.value.toUpperCase() })} />
+      </label>
+      <div className="row">
+      <button className="tab" onClick={() => {
+        setSymbol(kind.symbol);
+        update({
+          icon: kind.slug ? { dashboard: { slug: kind.slug } } : { symbol: {} },
+          symbolName: kind.symbol,
+          colorHex: kind.color,
+        });
+      }}>{t("Icône et couleur par défaut")}</button>
+      </div>
+    </>
+  );
+}
+
+/** La liste des icônes officielles, demandée à la première recherche. */
+let catalog: Promise<string[]> | null = null;
+
+function loadCatalog() {
+  catalog ??= fetch(`${CDN}/tree.json`)
+    .then((response) => response.json())
+    .then((tree: { png: string[] }) => tree.png.filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)).sort())
+    .catch((error) => {
+      catalog = null;
+      throw error;
+    });
+  return catalog;
+}
+
+function IconBrowser({ initial, onPick }: { initial: string; onPick: (slug: string) => void }) {
+  const [query, setQuery] = useState(initial);
+  const [names, setNames] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    loadCatalog().then(setNames).catch(() => setFailed(true));
+  }, []);
+
+  const results = names ? searchIcons(query, names) : [];
+
+  return (
+    <div className="browser">
+      <input autoFocus value={query} placeholder={t("Rechercher une icône")} spellCheck={false}
+        onFocus={(e) => e.currentTarget.select()} onChange={(e) => setQuery(e.target.value)} />
+      {failed && <p className="note bad">{t("La liste des icônes n'a pas pu être téléchargée.")}</p>}
+      {names && results.length === 0 && <p className="note">{t("Aucune icône ne correspond.")}</p>}
+      <div className="icons">
+        {results.map((name) => (
+          <button key={name} title={name} onClick={() => onPick(name)}>
+            <img src={`${CDN}/png/${name}.png`} width={32} height={32} alt={name} loading="lazy" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Autofill({ service, update }: { service: Service; update: (patch: Partial<Service>) => void }) {
+  const id = service.id;
+  /** Identifiant enregistré ; `null` : rien dans le trousseau. */
+  const [stored, setStored] = useState<string | null>(null);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
+  const canSave = stored === null ? !!password : username !== stored || !!password;
+
+  useEffect(() => {
+    invoke<string | null>("credential_username", { id }).then((name) => {
+      setStored(name);
+      setUsername(name ?? "");
+    });
+  }, [id]);
+
+  function save() {
+    if (!canSave) return;
+    invoke("credential_save", { id, username, password: password || null })
+      .then(() => {
+        setStored(username.trim());
+        setUsername(username.trim());
+        setPassword("");
+        setMessage({ text: t("Enregistré dans le trousseau") });
+      })
+      .catch((error) => setMessage({ text: String(error), bad: true }));
+  }
+
+  function remove() {
+    invoke("credential_delete", { id })
+      .then(() => {
+        setStored(null);
+        setUsername("");
+        setPassword("");
+        setMessage(null);
+        update({ autoLogin: "off" });
+      })
+      .catch((error) => setMessage({ text: String(error), bad: true }));
+  }
+
+  return (
+    <Section title={t("Connexion automatique")}
+      footer={t("L'identifiant reste dans le trousseau de ton Mac et n'est donné qu'à l'hôte de ce service. Après un échec, pas de nouvel envoi avant deux minutes. ⌥⌘L remplit la page à tout moment.")}>
+      <Line label={t("Mode")}>
+        <Segmented value={service.autoLogin} onChange={(autoLogin: AutoLogin) => update({ autoLogin })}
+          options={[["off", t("Désactivé")], ["fill", t("Remplir")], ["fillAndSubmit", t("Remplir et valider")]]} />
+      </Line>
+      <label className="field">
+        {t("Identifiant")}
+        <input value={username} autoComplete="username" spellCheck={false} autoCapitalize="off" autoCorrect="off"
+          onChange={(e) => { setUsername(e.target.value); setMessage(null); }} />
+      </label>
+      <label className="field">
+        {t("Mot de passe")}
+        <input type="password" value={password} autoComplete="current-password"
+          placeholder={stored === null ? "" : t("Inchangé")}
+          onChange={(e) => { setPassword(e.target.value); setMessage(null); }}
+          onKeyDown={(e) => e.key === "Enter" && save()} />
+      </label>
+      <div className="row">
+        <span className={message?.bad ? "note bad" : "note"}>
+          {message?.text ?? (stored !== null ? t("Rangé dans le trousseau") : "")}
+        </span>
+        <span className="spacer" />
+        {stored !== null && <button className="tab" onClick={remove}>{t("Supprimer")}</button>}
+        <button className="tab active" disabled={!canSave} onClick={save}>{t("Enregistrer")}</button>
+      </div>
+    </Section>
+  );
+}
+
+/** Un groupe de réglages : un titre, une boîte dont chaque enfant est une ligne, une explication. */
+function Section({ title, aside, footer, children }: {
+  title?: string; aside?: ReactNode; footer?: string; children: ReactNode;
+}) {
+  return (
+    <section>
+      {title && <h2>{title}{aside}</h2>}
+      <div className="box">{children}</div>
+      {footer && <p className="note">{footer}</p>}
+    </section>
+  );
+}
+
+/** Libellé à gauche, réglage à droite. */
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="row">
+      {label}
+      <span className="spacer" />
+      {children}
+    </div>
+  );
+}
+
+function Segmented<T extends string>({ value, options, onChange }: {
+  value: T;
+  options: [T, string][];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="segmented">
+      {options.map(([option, label]) => (
+        <button key={option} aria-pressed={option === value} onClick={() => option !== value && onChange(option)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="row">
+      {label}
+      <span className="spacer" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+/** Action destructrice : un premier clic explique, un second confirme. */
+function Confirm({ label, warning, confirm, onConfirm }: { label: string; warning: string; confirm: string; onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button className="tab danger" onClick={() => setAsking(true)}>{label}</button>;
+  return (
+    <div className="confirm">
+      <p className="note">{warning}</p>
+      <div className="row">
+        <span className="spacer" />
+        <button className="tab" onClick={() => setAsking(false)}>{t("Annuler")}</button>
+        <button className="tab danger" onClick={() => { setAsking(false); onConfirm(); }}>{confirm}</button>
+      </div>
+    </div>
+  );
+}

@@ -17,3 +17,9 @@ Support/Info.plist
 # Builds
 build/
 dist/
+
+# Tauri
+node_modules/
+dist-web/
+target/
+src-tauri/gen/

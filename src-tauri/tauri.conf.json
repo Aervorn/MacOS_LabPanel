@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "LabPanel Proto",
+  "mainBinaryName": "LabPanel",
+  "version": "0.3.0",
+  "identifier": "io.github.aervorn.labpanel",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist-web"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "LabPanel",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 820,
+        "minHeight": 520,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://cdn.jsdelivr.net"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "category": "Utility",
+    "copyright": "© 2026 Aervorn — MIT License",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "macOS": {
+      "minimumSystemVersion": "26.0",
+      "bundleVersion": "6",
+      "hardenedRuntime": false
+    },
+    "resources": {
+      "lproj/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings",
+      "lproj/fr.lproj/InfoPlist.strings": "fr.lproj/InfoPlist.strings"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI3MTk5MTNFNENDOTgxQTgKUldTb2djbE1QcEVadDR6UzNuV0JQNkxId2VrZG9TQy9Ib0RxR0RNTzMrS2haL0wyQzk0NTdxNzEK",
+      "endpoints": ["https://github.com/Aervorn/MacOS_LabPanel/releases/latest/download/latest.json"]
+    }
+  }
+}

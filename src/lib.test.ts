@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import {
+  bestGrid, filterServices, fitTabs, isReservedShortcut, moveTo, quickScore, rankServices, recentOrder,
+  searchIcons, shortcutFromKey, shortcutLabel, touch, wrap, type Service,
+} from "./lib";
+
+const service = (id: string, name: string, host: string): Service => ({
+  id, name, host, url: `http://${host}`, kind: "custom", address: host, icon: { symbol: {} }, symbolName: "globe", colorHex: "#000000",
+  isVisible: true, allowsSelfSignedCertificate: false, zoom: 1, keepsAlive: false, autoLogin: "off", darkens: false,
+});
+const list = [service("a", "DSM", "nas"), service("b", "Home Assistant", "ha"), service("c", "Dockhand", "nas")];
+
+describe("Plan et bascule", () => {
+  it("cherche par nom, initiales et machine", () => {
+    // « ha » : initiales de Home Assistant, et aussi « DockHAnd »
+    expect(filterServices(list, "ha").map((s) => s.id)).toEqual(["b", "c"]);
+    expect(filterServices(list, "assist").map((s) => s.id)).toEqual(["b"]);
+    expect(filterServices(list, "nas").map((s) => s.id)).toEqual(["a", "c"]);
+    expect(filterServices(list, " DOCK ").map((s) => s.id)).toEqual(["c"]);
+  });
+  it("déplace une carte", () => {
+    expect(moveTo(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
+    expect(moveTo(["a", "b", "c"], "c", 0)).toEqual(["c", "a", "b"]);
+  });
+  it("range douze services en 4 × 3 sans défiler", () => {
+    expect(bestGrid(12, 1400, 750).columns).toBe(4);
+    expect(bestGrid(40, 800, 400).tile).toBe(170);
+  });
+  it("garde le service actif dans la barre", () => {
+    expect(fitTabs([50, 50, 50], 170, 2, 5, 40)).toEqual([0, 1, 2]);
+    expect(fitTabs([50, 50, 50, 50], 170, 3, 5, 40)).toEqual([0, 3]);
+    expect(fitTabs([50, 50, 50, 50], 170, 0, 5, 40)).toEqual([0, 1]);
+  });
+  it("suit l'ordre de dernière utilisation", () => {
+    expect(touch(["a", "b"], "b")).toEqual(["b", "a"]);
+    expect(recentOrder(["c", "x"], ["a", "b", "c"])).toEqual(["c", "a", "b"]);
+    expect(wrap(-1, 3)).toBe(2);
+  });
+});
+
+it("cherche une icône officielle", () => {
+  const names = ["adguard-home", "home-assistant", "homarr", "proxmox"];
+  expect(searchIcons("Home", names)).toEqual(["home-assistant", "adguard-home"]);
+  expect(searchIcons("Proxmox.PNG ", names)).toEqual(["proxmox"]);
+  expect(searchIcons("", names, 2)).toHaveLength(2);
+});
+
+describe("Sélecteur rapide", () => {
+  it("classe comme la version Swift", () => {
+    expect(quickScore("dsm", "DSM")).toBe(1000);
+    expect(quickScore("assist", "Home Assistant")).toBe(600);
+    expect(quickScore("ha", "Home Assistant")).toBe(500);
+    expect(quickScore("pmx", "Proxmox")).toBe(100);
+    expect(quickScore("zzz", "Proxmox")).toBeNull();
+    expect(rankServices(list, "ha").map((s) => s.id)).toEqual(["b", "c"]);
+    expect(rankServices(list, "nas").map((s) => s.id)).toEqual(["a", "c"]);
+  });
+
+  it("lit et affiche les raccourcis", () => {
+    const key = { keyCode: 75, metaKey: true, ctrlKey: false, altKey: false, shiftKey: false };
+    expect(shortcutFromKey(key)).toBe("Cmd+K");
+    expect(shortcutFromKey({ ...key, altKey: true, shiftKey: true })).toBe("Alt+Shift+Cmd+K");
+    expect(shortcutFromKey({ ...key, metaKey: false })).toBeNull();
+    expect(shortcutLabel("Alt+Shift+Cmd+K")).toBe("⌥⇧⌘K");
+    expect(isReservedShortcut("Shift+Cmd+H")).toBe(true);
+    expect(isReservedShortcut("Cmd+K")).toBe(false);
+  });
+});
