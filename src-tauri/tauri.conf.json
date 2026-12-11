@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "LabPanel Proto",
+  "productName": "LabPanel",
   "mainBinaryName": "LabPanel",
   "version": "0.3.0",
   "identifier": "io.github.aervorn.labpanel",

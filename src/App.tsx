@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { About } from "./About";
 import { Dock } from "./Dock";
 import { Gear, Reload, Search } from "./icons";
-import { recentOrder, shortcutLabel, statusLabel, touch, usable, wrap, type Kind, type Service } from "./lib";
+import { nextZoom, recentOrder, shortcutLabel, statusLabel, touch, usable, wrap, type Kind, type Service } from "./lib";
 import { Plan } from "./Plan";
 import { ServiceIcon } from "./ServiceIcon";
 import { Settings, type Appearance, type SettingsTab } from "./Settings";
@@ -351,6 +351,11 @@ export default function App() {
       else if (action === "recent-previous") cycle(-1);
       else if (action === "unsplit") setSide(null);
       else if (action.startsWith("go:")) open(action.slice(3));
+      else if (action.startsWith("zoom-")) {
+        const shownService = byId(current);
+        const step = action === "zoom-in" ? 1 : action === "zoom-out" ? -1 : 0;
+        if (shownService && !overlay) updateService(shownService.id, { zoom: nextZoom(shownService.zoom, step) });
+      }
       else if (current && !overlay) invoke("web_action", { id: current, action });
     },
   };

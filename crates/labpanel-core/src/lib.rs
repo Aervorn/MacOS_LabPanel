@@ -326,6 +326,70 @@ pub fn is_valid_shortcut(text: &str) -> bool {
         && parts.iter().any(|p| ["Cmd", "Ctrl"].contains(p))
 }
 
+/// Les réglages généraux de la version Swift, tels que lus dans ses préférences (`None` : jamais réglé).
+#[derive(Default)]
+pub struct SwiftPreferences {
+    pub appearance: Option<String>,
+    pub availability: Option<bool>,
+    /// `capsule` ou `dock`.
+    pub navigation: Option<String>,
+    pub all_names: Option<bool>,
+    pub dock_auto_hides: Option<bool>,
+    pub unload_minutes: Option<i64>,
+    /// `none`, ou le JSON `{"key":"k","command":true,…}` du raccourci du sélecteur rapide.
+    pub switcher_shortcut: Option<String>,
+    pub automatic_updates: Option<bool>,
+}
+
+/// Les mêmes réglages dans le format de cette version : (nom du fichier, contenu). Les valeurs
+/// absentes ou inconnues sont laissées de côté.
+pub fn swift_choices(swift: &SwiftPreferences) -> Vec<(&'static str, String)> {
+    let mut choices = Vec::new();
+    let on_off = |on: bool| if on { "on" } else { "off" }.to_string();
+    if let Some(mode) = swift.appearance.as_deref().filter(|m| ["system", "light", "dark"].contains(m)) {
+        choices.push(("appearance", mode.to_string()));
+    }
+    if let Some(on) = swift.availability {
+        choices.push(("availability", on_off(on)));
+    }
+    if swift.navigation.as_deref() == Some("dock") {
+        choices.push(("bar", "dock".to_string()));
+    } else if swift.all_names == Some(true) {
+        choices.push(("bar", "names".to_string()));
+    }
+    if let Some(on) = swift.dock_auto_hides {
+        choices.push(("dockhide", on_off(on)));
+    }
+    if let Some(minutes) = swift.unload_minutes.filter(|m| [0, 5, 15, 30, 60].contains(m)) {
+        choices.push(("unload", minutes.to_string()));
+    }
+    if let Some(on) = swift.automatic_updates {
+        choices.push(("updates", on_off(on)));
+    }
+    if let Some(shortcut) = swift.switcher_shortcut.as_deref().and_then(swift_shortcut) {
+        // Le Plan a aussi un raccourci : s'il est déjà pris par le sélecteur, il n'en a pas.
+        if shortcut == "Shift+Cmd+K" {
+            choices.push(("planshortcut", "none".to_string()));
+        }
+        choices.push(("shortcut", shortcut));
+    }
+    choices
+}
+
+fn swift_shortcut(stored: &str) -> Option<String> {
+    if stored == "none" {
+        return Some(stored.into());
+    }
+    let value: serde_json::Value = serde_json::from_str(stored).ok()?;
+    let mut parts: Vec<String> = [("control", "Ctrl"), ("option", "Alt"), ("shift", "Shift"), ("command", "Cmd")]
+        .iter()
+        .filter(|(field, _)| value[*field].as_bool() == Some(true))
+        .map(|(_, name)| name.to_string())
+        .collect();
+    parts.push(value["key"].as_str()?.to_ascii_uppercase());
+    Some(parts.join("+")).filter(|text| is_valid_shortcut(text))
+}
+
 /// Un onglet inactif depuis `idle_secs` doit-il être déchargé ? `delay_minutes` à 0 : jamais.
 /// `urgent` : le Mac manque de mémoire, on n'attend plus.
 pub fn should_unload(idle_secs: u64, delay_minutes: u64, urgent: bool) -> bool {
@@ -519,5 +583,32 @@ mod tests {
         stored.allows_self_signed_certificate = false;
         assert!(needs_new_page(&old, &Service::from(stored.clone())));
         assert_eq!(default_services(|| "Y".into()).len(), 9);
+    }
+
+    #[test]
+    fn reprend_les_reglages_de_swift() {
+        assert!(swift_choices(&SwiftPreferences::default()).is_empty());
+        let choices = swift_choices(&SwiftPreferences {
+            appearance: Some("dark".into()),
+            availability: Some(false),
+            navigation: Some("dock".into()),
+            all_names: Some(true),
+            dock_auto_hides: Some(false),
+            unload_minutes: Some(15),
+            switcher_shortcut: Some(r#"{"key":"j","command":true,"option":false,"control":false,"shift":true}"#.into()),
+            automatic_updates: Some(false),
+        });
+        let expected = [
+            ("appearance", "dark"),
+            ("availability", "off"),
+            ("bar", "dock"),
+            ("dockhide", "off"),
+            ("unload", "15"),
+            ("updates", "off"),
+            ("shortcut", "Shift+Cmd+J"),
+        ];
+        assert_eq!(choices, expected.map(|(name, value)| (name, value.to_string())));
+        assert_eq!(swift_shortcut("none"), Some("none".into()));
+        assert_eq!(swift_shortcut("{}"), None);
     }
 }

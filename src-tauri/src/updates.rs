@@ -27,7 +27,14 @@ pub async fn update_check(app: AppHandle, pending: State<'_, Pending>) -> Result
     })?;
     let found = update.as_ref().map(|u| Found {
         version: u.version.clone(),
-        notes: u.body.clone(),
+        // `latest.json` porte les notes en anglais (`notes`) et en français (`notes_fr`).
+        notes: u
+            .raw_json
+            .get("notes_fr")
+            .and_then(|notes| notes.as_str())
+            .filter(|_| crate::web::language::apply() == "fr")
+            .map(str::to_string)
+            .or_else(|| u.body.clone()),
     });
     *pending.0.lock().unwrap() = update;
     Ok(found)

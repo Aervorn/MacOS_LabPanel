@@ -37,27 +37,29 @@ Each page stays alive when you switch tabs, keeps its own sign-in, and a dot on 
 
 ## ✨ Features
 
-### 🗂️ Tabs: capsule or dock
+### 🗂️ Moving between services
 
-Two styles to choose from in **Settings › General**:
+Three styles to choose from in **Settings › General**:
 
-- **Capsule at the top**: a glass tab bar (macOS 26 style) in the title bar. Each service has its icon and color, only the open tab shows its name, and the highlight slides from one tab to the next. You can show every tab's name if the window is wide enough.
-- **Dock at the bottom**: a floating glass dock, with icons that grow under the pointer like the macOS Dock, the service's name and status above the icon, and a dot under the open tab. It hides itself and shows up when the pointer reaches the bottom of the window, or stays visible with the page leaving room for it.
+- **Icons**: tabs at the top, only the open one shows its name. **Names**: every tab shows its name. Tabs that don't fit go into a menu.
+- **Dock at the bottom**: a floating glass dock, with icons that grow under the pointer like the macOS Dock and a line under the open service. It hides itself and shows up when the pointer reaches the bottom of the window (the delay can be set), or stays visible over the bottom of the page.
 
-And with either style:
+And with any style:
 
-- **Quick switcher (⌘K)**: type a few letters (`prox`, `ha` for Home Assistant, part of an address), Enter, and you're there. It also offers the common actions for the service: reload, fill login, open in browser, unload, edit. Its shortcut can be changed (or turned off) in **Settings › General** if a page already uses ⌘K, like Dockhand.
-- **⌘1 … ⌘9** to jump to a tab, **⌃⇥ / ⌃⇧⇥** to go to the next or previous one.
-- Right-click a tab: reload, go back to the service's home page, unload, open in your browser, copy the address, edit, hide.
+- **Quick switcher (⌘K)**: type a few letters (`prox`, `ha` for Home Assistant, part of an address), Enter, and you're there. A side menu offers the common actions for the highlighted service.
+- **The Map (⇧⌘K)**: every service at once, with a thumbnail of the pages already open. Type to filter, drag to reorder the tabs.
+- **Side by side**: ⌥-click a tab to show a second service next to the current one (⇧⌘W closes it).
+- **⌘1 … ⌘9** to jump to a tab, **⌃⇥ / ⌃⇧⇥** to switch between recently used services.
+- Right-click a tab: open beside, reload, go back to the service's home page, fill login, unload, open in your browser, copy the address, edit, hide.
 - **Official icons** for each service, from [Dashboard Icons](https://dashboardicons.com) (the collection used by Homarr and Homepage), with their light variant in dark mode. Or any SF Symbol, or your own image.
 
 ### 🌐 Pages that stay alive
 
-- Switching tabs **doesn't reload anything**: you find Proxmox, Home Assistant or DSM exactly where you left them. Closing the window and reopening it (Dock icon) keeps them too.
+- Switching tabs **doesn't reload anything**: you find Proxmox, Home Assistant or DSM exactly where you left them. Closing the window only hides the app: click its Dock icon and they're still there.
 - **Separate cookies per service**: cookies ignore the port, so without this, two services on the same NAS (DSM on `:5001`, Dockhand on `:3000`) would sign each other out. Sign-ins are kept between launches.
 - **Pop-up windows** (Proxmox's noVNC console, DSM viewers…) open in their own window, with the same sign-in.
 - **Downloads** (Home Assistant backups, DSM files…) go to your Downloads folder; **file uploads**, JavaScript dialogs and HTTP passwords (Basic/Digest) work as in a browser.
-- Back / Forward / Reload, **page zoom per service** (⌘+ ⌘− ⌘0), ⌘-click a link to open it in your default browser, and Web Inspector (right-click › Inspect Element).
+- Back / Forward / Reload, **page zoom per service** (⌘= ⌘− ⌘0), ⌘-click a link to open it in your default browser, and Web Inspector (right-click › Inspect Element).
 - Light or dark mode is passed on to pages that support it (Home Assistant, AdGuard, Zigbee2MQTT…).
 
 ### 💤 Inactive tabs unloaded
@@ -77,21 +79,20 @@ For services that keep signing you out (Proxmox…), LabPanel can fill the login
 - The filling script runs in an isolated JavaScript world the page can't see, and the app only gives the login to pages on the service's own host.
 - If sign-in fails, the form isn't submitted again for two minutes, so a wrong password can't lock your account.
 - **Fill Login** (⌥⌘L, or right-click a tab) fills the current page at any time.
-- The password is only read from the keychain when a login form shows up. With a development build (run from Xcode), macOS asks for keychain access again after each build, because the signature changes: click **Always Allow**.
+- The password is only read from the keychain when a login form shows up. With a development build (built on your Mac), macOS asks for keychain access again after each build, because the signature changes: click **Always Allow**.
 
 ### 🟢 Availability
 
-Once a minute (and when you come back to the app or the Mac wakes up), LabPanel checks that each service responds: **green** dot if it does, **orange** if its certificate isn't accepted, **red** if nothing answers. The tooltip shows the response time. Can be turned off in Settings.
+Once a minute (every 15 seconds for a service that's down, and when you come back to the app), LabPanel checks that each service responds: **green** dot if it does, **orange** if its certificate isn't accepted, **red** if nothing answers. The tooltip shows the response time. Can be turned off in Settings.
 
 ### ⚙️ Settings
 
-- The nine starting services, plus as many **custom services** as you like.
-- Drag to reorder tabs, hide a tab without deleting it.
+- The nine starting services, plus as many **custom services** as you like. Hide a tab without deleting it, or restore the default services.
 - Name, address, **color** and **icon** of each service: official icon (with a search through the 3,000+ icons of Dashboard Icons), [SF Symbol](https://developer.apple.com/sf-symbols/) or an image from your Mac.
 - **Clear cookies and data** of one service (signs you out of it only).
 - Appearance: automatic, light or dark.
-- **Language**: system, English or French (applied after a relaunch).
-- **Quick switcher shortcut**: ⌘K by default, any letter with ⌘ or ⌃, or none.
+- **Language**: system, English or French, applied right away.
+- **Shortcuts** of the quick switcher and the Map: any letter with ⌘ or ⌃, or none.
 
 ## 🧩 Compatibility
 
@@ -101,22 +102,24 @@ Any web interface reachable from your Mac works: local network, VPN (Headscale/T
 
 ## ⚙️ Getting started
 
-1. Click a tab: LabPanel asks for the service's address, the way you'd type it in a browser (`pve.local:8006`, `192.168.1.1`, `https://ha.example.com`). Without a scheme, `https://` is added for UniFi, DSM, Proxmox and the usual HTTPS ports (443, 5001, 8006, 8443, 9443), `http://` otherwise.
-2. Sign in as usual: LabPanel remembers it.
-3. **Settings (⌘,) › Services** to reorder tabs, hide the ones you don't use or add your own.
+1. On first launch, Settings opens: pick a service and type its address the way you'd type it in a browser (`pve.local:8006`, `192.168.1.1`, `https://ha.example.com`). Without a scheme, `https://` is added for UniFi, DSM, Proxmox and the usual HTTPS ports (443, 5001, 8006, 8443, 9443), `http://` otherwise.
+2. Only services with an address get a tab. Sign in as usual: LabPanel remembers it.
+3. **Settings (⌘,) › Services** to hide the ones you don't use or add your own; reorder tabs in the Map.
 
 ## ⌨️ Keyboard shortcuts
 
 | Shortcut | Action |
 |---|---|
 | ⌘K | Quick switcher (can be changed in Settings › General) |
+| ⇧⌘K | The Map (can be changed in Settings › General) |
 | ⌘1 … ⌘9 | Go to tab 1 … 9 |
-| ⌃⇥ / ⌃⇧⇥ | Next / previous tab |
+| ⌃⇥ / ⌃⇧⇥ | Switch between recent services |
+| ⇧⌘W | Close the side-by-side view |
 | ⌘R / ⇧⌘R | Reload / reload without cache |
 | ⇧⌘H | Back to the service's home page |
 | ⌥⌘L | Fill login |
 | ⌘[ / ⌘] | Back / forward |
-| ⌘+ / ⌘− / ⌘0 | Zoom in / out / actual size |
+| ⌘= / ⌘− / ⌘0 | Zoom in / out / actual size |
 | ⌥⌘O | Open in default browser |
 | ⇧⌘C | Copy page address |
 | ⌘, | Settings |
@@ -133,8 +136,8 @@ LabPanel collects nothing and sends nothing about you: no account, no analytics,
 
 - the pages of your services, to the addresses you entered;
 - the availability check (one `GET` per minute to each shown service, whose content isn't read);
-- official icons, downloaded once from `cdn.jsdelivr.net` (Dashboard Icons) and then kept on your Mac;
-- updates (this GitHub repository).
+- official icons and their list, from `cdn.jsdelivr.net` (Dashboard Icons), then kept in the app's cache;
+- the update check (the latest release of this GitHub repository, once a day) and the download of an update you accept.
 
 Cookies and site data are stored by WebKit in your user Library, separately for each service. Passwords typed into pages are handled by the pages themselves; HTTP passwords are kept in memory for the session only. Logins you save for automatic sign-in are stored in your macOS keychain (“LabPanel – <service>” in Keychain Access), never in LabPanel's settings.
 
@@ -157,9 +160,20 @@ Cookies and site data are stored by WebKit in your user Library, separately for 
 
 ## 🔄 Updating
 
-LabPanel updates itself: it checks for a new version once a day and offers to install it, with its release notes (or use **LabPanel › Check for Updates…**). Updates are signed, and LabPanel refuses any file that wasn't signed by the author. Automatic checking can be turned off in **Settings › Updates**. Your services and sign-ins are kept.
+LabPanel checks for a new version once a day and offers to install it, with its release notes (or use **LabPanel › Check for Updates…**). Nothing is installed without your consent. Updates are signed, and LabPanel refuses any file that wasn't signed by the author. Automatic checking can be turned off in **Settings › Updates**. Your services and sign-ins are kept.
+
+Coming from 0.2.x: your current version offers 0.3.0 like any other update, and your services, sign-ins, saved logins and general settings are carried over.
 
 ## 📝 Changelog
+
+### 0.3.0
+- LabPanel is rebuilt with Tauri (Rust, React, TypeScript), with a new design. Your services, sign-ins, saved logins and general settings are carried over.
+- New **Map** (⇧⌘K): every service at a glance, drag to reorder.
+- Two services **side by side** (⌥-click).
+- ⌃⇥ now switches between recently used services.
+- Redesigned Settings with an Updates page; the language applies right away.
+- The delay before the dock hides can be set.
+- In light mode, official icons use their regular logo.
 
 ### 0.2.3
 - New, more sober app icon.
@@ -191,34 +205,32 @@ LabPanel updates itself: it checks for a new version once a day and offers to in
 
 ## 🛠️ Building from source
 
-Requirements: Xcode 26 or later, macOS 26 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (the Xcode project is generated from `project.yml`).
+Requirements: macOS 26 or later, Xcode 26 (or its command line tools), [Node.js](https://nodejs.org) 22 or later and [Rust](https://rustup.rs).
 
 ```bash
-brew install xcodegen
 git clone https://github.com/Aervorn/MacOS_LabPanel.git
 cd MacOS_LabPanel
-xcodegen generate
-open LabPanel.xcodeproj
+npm install
+npm run tauri dev
 ```
 
-Choose the **LabPanel** scheme and **My Mac**, then **Product › Run** (⌘R). Tests run with **Product › Test** (⌘U). The project is set to **Sign to Run Locally**: no Apple developer account is needed. After a `git pull` that adds or removes files, run `xcodegen generate` again.
+Tests: `npm test` and `cargo test -p labpanel-core`. No Apple developer account is needed.
 
 ```
-LabPanel/
-├── LabPanelApp.swift       entry point, windows, menus and shortcuts
-├── Core/                   UI-free logic (tested): services, addresses, availability
-├── Services/               web pages (WebKit), service list, availability checks, dialogs, updates
-├── Views/                  SwiftUI interface: tab bar, service pane, settings, About
-├── Localizable.xcstrings   interface texts, French (source) and English
-└── AppIcon.icon            app icon (Icon Composer)
-LabPanelTests/              tests (Swift Testing)
+src/                        interface (React, TypeScript, CSS)
+src-tauri/                  the app: menus, settings, updates
+src-tauri/src/web/          service pages (WebKit), dock, keychain, auto sign-in, dialogs
+crates/labpanel-core/       UI-free logic (tested) and the English texts (en.json)
 Design/                     app icon image, DMG background and the script that generates it
-scripts/make-dmg.sh         builds the DMG of a release and the Sparkle appcast
+scripts/make-dmg.sh         builds the files of a release
+scripts/test-transition.sh  tries the 0.2.3 → 0.3.0 update on your Mac
 ```
 
-Interface texts are written in French in the code; their English translation lives in `Localizable.xcstrings` (Xcode adds new texts to it at each build — translate them in Xcode's string catalog editor).
+The previous Swift version is still in `LabPanel/`.
 
-To build a DMG like the published ones, `scripts/make-dmg.sh` generates the project, archives the app, checks its signature and creates the disk image. It needs [create-dmg](https://github.com/create-dmg/create-dmg) (`brew install create-dmg`) and a signing certificate, whose name is set at the top of the script. It also signs the DMG for Sparkle and rewrites `appcast.xml`, which needs an EdDSA key in your keychain (`generate_keys`, shipped with Sparkle) whose public part is in `project.yml`.
+Interface texts are written in French in the code; add their English translation to `crates/labpanel-core/src/en.json` (`npm test` fails if one is missing).
+
+To build the published files, `scripts/make-dmg.sh` needs Xcode 26, [create-dmg](https://github.com/create-dmg/create-dmg) (`brew install create-dmg`), both Rust targets (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`), a signing certificate whose name is set at the top of the script, and the Tauri update key.
 
 ## 🤝 Contributing & issues
 
@@ -226,7 +238,7 @@ Bug reports, ideas and pull requests are welcome!
 
 - **Found a bug?** [Open an issue](https://github.com/Aervorn/MacOS_LabPanel/issues/new) with your macOS version, the service involved (and its version), what you did and what happened.
 - **A page that doesn't work in LabPanel but works in Safari?** Say which one: it's often a pop-up, a download or a certificate case to handle.
-- **A pull request?** Keep it focused on one change, make sure the tests pass (⌘U), and add the English translation of any new text.
+- **A pull request?** Keep it focused on one change, make sure the tests pass (`npm test`, `cargo test -p labpanel-core`), and add the English translation of any new text.
 
 ## ⚠️ Disclaimer
 
@@ -238,4 +250,4 @@ LabPanel isn't affiliated with Ubiquiti, Synology, Proxmox, AdGuard, Home Assist
 
 LabPanel is released under the [MIT License](LICENSE).
 
-Updates use [Sparkle](https://sparkle-project.org), released under the MIT License. Service icons come from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0); they're downloaded by the app, not shipped with it, and the logos belong to their owners.
+LabPanel is built with [Tauri](https://tauri.app) (MIT / Apache 2.0) and [React](https://react.dev) (MIT). Service icons come from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0); they're downloaded by the app, not shipped with it, and the logos belong to their owners.

@@ -269,6 +269,9 @@ pub fn action(id: &str, action: &str) {
                     load(&view, &url);
                 }
             }
+            "reload-origin" if view.URL().is_some() && delegate.has_loaded() => {
+                view.reloadFromOrigin();
+            }
             "back" => {
                 view.goBack();
             }

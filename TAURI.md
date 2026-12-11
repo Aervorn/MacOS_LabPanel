@@ -85,8 +85,18 @@ Tests : `cargo test -p labpanel-core` et `npm test`.
 - [ ] Mises à jour : menu, page dédiée ; sans release publiée, un message le dit (installation à tester à la release)
 - [ ] En mode sombre, les logos qui ont une version claire l'utilisent (barre, dock, Plan, sélecteur)
 - [ ] « Rétablir les services par défaut » demande confirmation (efface identifiants et cookies, partagés avec 0.2.3)
+- [ ] ⌘= ⌘− ⌘0 (zoom gardé par service), ⇧⌘R sans le cache, ⇧⌘C copie l'adresse
+- [ ] Fermer la fenêtre masque l'app, pages gardées ; l'icône du Dock la fait revenir
+- [ ] Bascule depuis 0.2.3 : `./scripts/make-dmg.sh` puis `./scripts/test-transition.sh`
 
-## Pas encore porté
+## Release
 
-Pour les mises à jour : script de release (`createUpdaterArtifacts`, `latest.json`),
-bascule depuis Sparkle, et la requête vers GitHub à ajouter à la liste des README. ⌘R et les autres commandes de page visent la page de gauche en côte à côte.
+`./scripts/make-dmg.sh` fabrique le DMG, l'archive signée, `latest.json`, les notes et, pour la 0.3.0
+seulement, `appcast.xml` (dernière mise à jour Sparkle). Il faut `create-dmg`, les deux cibles Rust,
+Xcode 26 (icône), le certificat « Aervorn Code Signing », la clé `~/.tauri/flux-updater.key` et les outils
+de Sparkle dans `build/spm` (sinon variable `SPARKLE_BIN`).
+
+## Reste à faire
+
+Nouvelles captures dans `docs/`, déplacer la version Swift dans `swift/` (tag `swift-final`), documentation
+Trilium et page du site. ⌘R et les autres commandes de page visent la page de gauche en côte à côte.

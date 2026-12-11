@@ -37,27 +37,29 @@ Chaque page reste ouverte quand tu changes d'onglet, garde sa propre connexion, 
 
 ## ✨ Fonctionnalités
 
-### 🗂️ Onglets : capsule ou dock
+### 🗂️ Passer d'un service à l'autre
 
-Deux styles au choix dans **Réglages › Général** :
+Trois styles au choix dans **Réglages › Général** :
 
-- **Capsule en haut** : une barre d'onglets en verre (style macOS 26) dans la barre de titre. Chaque service a son icône et sa couleur, seul l'onglet ouvert affiche son nom, et la surbrillance glisse d'un onglet à l'autre. Tu peux afficher le nom de tous les onglets si la fenêtre est assez large.
-- **Dock en bas** : un dock flottant en verre, aux icônes qui grossissent sous le pointeur comme le Dock de macOS, avec le nom et l'état du service au-dessus de l'icône et un point sous l'onglet ouvert. Il se masque tout seul et apparaît quand le pointeur touche le bas de la fenêtre, ou reste affiché, la page lui laissant sa place.
+- **Icônes** : des onglets en haut, seul l'onglet ouvert affiche son nom. **Noms** : chaque onglet affiche le sien. Les onglets qui ne tiennent pas vont dans un menu.
+- **Dock en bas** : un dock flottant en verre, aux icônes qui grossissent sous le pointeur comme le Dock de macOS, avec un trait sous le service affiché. Il se masque tout seul et apparaît quand le pointeur touche le bas de la fenêtre (le délai se règle), ou reste affiché par-dessus le bas de la page.
 
-Et avec les deux :
+Et avec tous :
 
-- **Sélecteur rapide (⌘K)** : tape quelques lettres (`prox`, `ha` pour Home Assistant, un bout d'adresse), Entrée, et tu y es. Il propose aussi les actions courantes sur le service : recharger, remplir l'identifiant, ouvrir dans le navigateur, décharger, modifier. Son raccourci se change (ou se désactive) dans **Réglages › Général** si une page utilise déjà ⌘K, comme Dockhand.
-- **⌘1 … ⌘9** pour aller à un onglet, **⌃⇥ / ⌃⇧⇥** pour passer au suivant ou au précédent.
-- Clic droit sur un onglet : recharger, revenir à l'accueil du service, décharger, ouvrir dans le navigateur, copier l'adresse, modifier, masquer.
+- **Sélecteur rapide (⌘K)** : tape quelques lettres (`prox`, `ha` pour Home Assistant, un bout d'adresse), Entrée, et tu y es. Un menu à côté propose les actions courantes du service en surbrillance.
+- **Le Plan (⇧⌘K)** : tous les services d'un coup, avec la miniature des pages déjà ouvertes. Tape pour filtrer, glisse pour ranger les onglets.
+- **Côte à côte** : ⌥-clic sur un onglet pour afficher un second service à côté du premier (⇧⌘W le ferme).
+- **⌘1 … ⌘9** pour aller à un onglet, **⌃⇥ / ⌃⇧⇥** pour basculer entre les services récents.
+- Clic droit sur un onglet : ouvrir à côté, recharger, revenir à l'accueil du service, remplir l'identifiant, décharger, ouvrir dans le navigateur, copier l'adresse, modifier, masquer.
 - **Icônes officielles** pour chaque service, issues de [Dashboard Icons](https://dashboardicons.com) (la collection utilisée par Homarr et Homepage), avec leur variante claire en mode sombre. Ou n'importe quel SF Symbol, ou ta propre image.
 
 ### 🌐 Des pages qui restent ouvertes
 
-- Changer d'onglet **ne recharge rien** : tu retrouves Proxmox, Home Assistant ou DSM là où tu les avais laissés. Fermer la fenêtre puis la rouvrir (icône du Dock) les garde aussi.
+- Changer d'onglet **ne recharge rien** : tu retrouves Proxmox, Home Assistant ou DSM là où tu les avais laissés. Fermer la fenêtre masque seulement l'app : clique sur son icône du Dock, elles sont toujours là.
 - **Cookies séparés par service** : les cookies ignorent le port ; sans cette séparation, deux services du même NAS (DSM sur `:5001`, Dockhand sur `:3000`) se déconnecteraient l'un l'autre. Les connexions sont gardées d'un lancement à l'autre.
 - Les **fenêtres surgissantes** (console noVNC de Proxmox, visionneuses de DSM…) s'ouvrent dans leur propre fenêtre, avec la même connexion.
 - Les **téléchargements** (sauvegardes de Home Assistant, fichiers de DSM…) vont dans ton dossier Téléchargements ; l'**envoi de fichiers**, les dialogues JavaScript et les mots de passe HTTP (Basic/Digest) fonctionnent comme dans un navigateur.
-- Précédent / Suivant / Recharger, **zoom par service** (⌘+ ⌘− ⌘0), ⌘-clic sur un lien pour l'ouvrir dans ton navigateur, et l'Inspecteur web (clic droit › Inspecter l'élément).
+- Précédent / Suivant / Recharger, **zoom par service** (⌘= ⌘− ⌘0), ⌘-clic sur un lien pour l'ouvrir dans ton navigateur, et l'Inspecteur web (clic droit › Inspecter l'élément).
 - Le mode clair ou sombre est transmis aux pages qui le gèrent (Home Assistant, AdGuard, Zigbee2MQTT…).
 
 ### 💤 Onglets inactifs déchargés
@@ -77,21 +79,20 @@ Pour les services qui te déconnectent souvent (Proxmox…), LabPanel peut rempl
 - Le script de remplissage tourne dans un monde JavaScript isolé, invisible pour la page, et l'app ne donne l'identifiant qu'aux pages de l'hôte du service.
 - Si la connexion échoue, le formulaire n'est pas revalidé avant deux minutes : un mauvais mot de passe ne peut pas bloquer ton compte.
 - **Remplir l'identifiant** (⌥⌘L, ou clic droit sur un onglet) remplit la page affichée à tout moment.
-- Le mot de passe n'est lu dans le trousseau que lorsqu'un formulaire de connexion apparaît. Avec un build de développement (lancé depuis Xcode), macOS redemande l'accès au trousseau après chaque compilation, parce que la signature change : clique sur **Toujours autoriser**.
+- Le mot de passe n'est lu dans le trousseau que lorsqu'un formulaire de connexion apparaît. Avec un build de développement (compilé sur ton Mac), macOS redemande l'accès au trousseau après chaque compilation, parce que la signature change : clique sur **Toujours autoriser**.
 
 ### 🟢 Disponibilité
 
-Chaque minute (et quand tu reviens sur l'app ou que le Mac sort de veille), LabPanel vérifie que chaque service répond : pastille **verte** s'il répond, **orange** si son certificat n'est pas accepté, **rouge** si rien ne répond. L'infobulle donne le temps de réponse. Désactivable dans les Réglages.
+Chaque minute (toutes les 15 secondes pour un service en panne, et quand tu reviens sur l'app), LabPanel vérifie que chaque service répond : pastille **verte** s'il répond, **orange** si son certificat n'est pas accepté, **rouge** si rien ne répond. L'infobulle donne le temps de réponse. Désactivable dans les Réglages.
 
 ### ⚙️ Réglages
 
-- Les neuf services de départ, et autant de **services personnalisés** que tu veux.
-- Glisser pour réordonner les onglets, masquer un onglet sans le supprimer.
+- Les neuf services de départ, et autant de **services personnalisés** que tu veux. Masque un onglet sans le supprimer, ou rétablis les services par défaut.
 - Nom, adresse, **couleur** et **icône** de chaque service : icône officielle (avec une recherche parmi les 3 000+ icônes de Dashboard Icons), [SF Symbol](https://developer.apple.com/sf-symbols/) ou image de ton Mac.
 - **Effacer les cookies et les données** d'un service (te déconnecte de celui-ci seulement).
 - Apparence : automatique, claire ou sombre.
-- **Langue** : celle du système, français ou anglais (appliquée après une relance).
-- **Raccourci du sélecteur rapide** : ⌘K par défaut, n'importe quelle lettre avec ⌘ ou ⌃, ou aucun.
+- **Langue** : celle du système, français ou anglais, appliquée tout de suite.
+- **Raccourcis** du sélecteur rapide et du Plan : n'importe quelle lettre avec ⌘ ou ⌃, ou aucun.
 
 ## 🧩 Compatibilité
 
@@ -101,22 +102,24 @@ Toute interface web joignable depuis ton Mac convient : réseau local, VPN (Head
 
 ## ⚙️ Premiers pas
 
-1. Clique sur un onglet : LabPanel demande l'adresse du service, comme tu la taperais dans un navigateur (`pve.local:8006`, `192.168.1.1`, `https://ha.exemple.fr`). Sans schéma, `https://` est ajouté pour UniFi, DSM, Proxmox et les ports HTTPS habituels (443, 5001, 8006, 8443, 9443), `http://` sinon.
-2. Connecte-toi comme d'habitude : LabPanel s'en souvient.
-3. **Réglages (⌘,) › Services** pour réordonner les onglets, masquer ceux dont tu ne te sers pas ou ajouter les tiens.
+1. Au premier lancement, les Réglages s'ouvrent : choisis un service et saisis son adresse comme tu la taperais dans un navigateur (`pve.local:8006`, `192.168.1.1`, `https://ha.exemple.fr`). Sans schéma, `https://` est ajouté pour UniFi, DSM, Proxmox et les ports HTTPS habituels (443, 5001, 8006, 8443, 9443), `http://` sinon.
+2. Seuls les services qui ont une adresse ont un onglet. Connecte-toi comme d'habitude : LabPanel s'en souvient.
+3. **Réglages (⌘,) › Services** pour masquer ceux dont tu ne te sers pas ou ajouter les tiens ; range les onglets dans le Plan.
 
 ## ⌨️ Raccourcis clavier
 
 | Raccourci | Action |
 |---|---|
 | ⌘K | Sélecteur rapide (modifiable dans Réglages › Général) |
+| ⇧⌘K | Le Plan (modifiable dans Réglages › Général) |
 | ⌘1 … ⌘9 | Aller à l'onglet 1 … 9 |
-| ⌃⇥ / ⌃⇧⇥ | Onglet suivant / précédent |
+| ⌃⇥ / ⌃⇧⇥ | Basculer entre les services récents |
+| ⇧⌘W | Fermer la vue côte à côte |
 | ⌘R / ⇧⌘R | Recharger / recharger sans le cache |
 | ⇧⌘H | Revenir à l'accueil du service |
 | ⌥⌘L | Remplir l'identifiant |
 | ⌘[ / ⌘] | Page précédente / suivante |
-| ⌘+ / ⌘− / ⌘0 | Agrandir / réduire / taille réelle |
+| ⌘= / ⌘− / ⌘0 | Agrandir / réduire / taille réelle |
 | ⌥⌘O | Ouvrir dans le navigateur par défaut |
 | ⇧⌘C | Copier l'adresse de la page |
 | ⌘, | Réglages |
@@ -133,8 +136,8 @@ LabPanel ne collecte et n'envoie rien sur toi : ni compte, ni statistiques, ni p
 
 - les pages de tes services, aux adresses que tu as saisies ;
 - la vérification de disponibilité (un `GET` par minute vers chaque service affiché, dont le contenu n'est pas lu) ;
-- les icônes officielles, téléchargées une fois depuis `cdn.jsdelivr.net` (Dashboard Icons) puis gardées sur ton Mac ;
-- les mises à jour (ce dépôt GitHub).
+- les icônes officielles et leur liste, depuis `cdn.jsdelivr.net` (Dashboard Icons), puis gardées dans le cache de l'app ;
+- la recherche de mise à jour (la dernière version de ce dépôt GitHub, une fois par jour) et le téléchargement d'une mise à jour que tu acceptes.
 
 Les cookies et données des sites sont rangés par WebKit dans ta bibliothèque utilisateur, séparément pour chaque service. Les mots de passe saisis dans les pages sont gérés par les pages elles-mêmes ; les mots de passe HTTP restent en mémoire, pour la session seulement. Les identifiants enregistrés pour la connexion automatique sont rangés dans le trousseau macOS (« LabPanel – <service> » dans Trousseaux d'accès), jamais dans les réglages de LabPanel.
 
@@ -157,9 +160,20 @@ Les cookies et données des sites sont rangés par WebKit dans ta bibliothèque 
 
 ## 🔄 Mises à jour
 
-LabPanel se met à jour toute seule : elle cherche une nouvelle version une fois par jour et propose de l'installer, avec ses notes (ou **LabPanel › Rechercher les mises à jour…**). Les mises à jour sont signées, et LabPanel refuse tout fichier qui n'a pas été signé par son auteur. La recherche automatique se désactive dans **Réglages › Mises à jour**. Tes services et tes connexions sont conservés.
+LabPanel cherche une nouvelle version une fois par jour et propose de l'installer, avec ses notes (ou **LabPanel › Rechercher les mises à jour…**). Rien ne s'installe sans ton accord. Les mises à jour sont signées, et LabPanel refuse tout fichier qui n'a pas été signé par son auteur. La recherche automatique se désactive dans **Réglages › Mises à jour**. Tes services et tes connexions sont conservés.
+
+Depuis une 0.2.x : ta version actuelle propose la 0.3.0 comme n'importe quelle mise à jour, et tes services, connexions, identifiants enregistrés et réglages généraux sont repris.
 
 ## 📝 Historique
+
+### 0.3.0
+- LabPanel est reconstruite avec Tauri (Rust, React, TypeScript), avec un nouveau design. Tes services, connexions, identifiants enregistrés et réglages généraux sont repris.
+- Nouveau **Plan** (⇧⌘K) : tous les services d'un coup d'œil, à ranger par glisser-déposer.
+- Deux services **côte à côte** (⌥-clic).
+- ⌃⇥ bascule désormais entre les services utilisés récemment.
+- Réglages repensés, avec une page Mises à jour ; la langue s'applique tout de suite.
+- Le délai avant le masquage du dock se règle.
+- En mode clair, les icônes officielles utilisent leur logo ordinaire.
 
 ### 0.2.3
 - Nouvelle icône, plus sobre.
@@ -191,34 +205,32 @@ LabPanel se met à jour toute seule : elle cherche une nouvelle version une fois
 
 ## 🛠️ Compiler depuis les sources
 
-Prérequis : Xcode 26 ou plus récent, macOS 26 ou plus récent, et [XcodeGen](https://github.com/yonaskolb/XcodeGen) (le projet Xcode est généré à partir de `project.yml`).
+Prérequis : macOS 26 ou plus récent, Xcode 26 (ou ses outils en ligne de commande), [Node.js](https://nodejs.org) 22 ou plus récent et [Rust](https://rustup.rs).
 
 ```bash
-brew install xcodegen
 git clone https://github.com/Aervorn/MacOS_LabPanel.git
 cd MacOS_LabPanel
-xcodegen generate
-open LabPanel.xcodeproj
+npm install
+npm run tauri dev
 ```
 
-Choisis le schéma **LabPanel** et **Mon Mac**, puis **Product › Run** (⌘R). Les tests se lancent avec **Product › Test** (⌘U). Le projet est réglé en **Sign to Run Locally** : pas besoin de compte développeur Apple. Après un `git pull` qui ajoute ou supprime des fichiers, relance `xcodegen generate`.
+Tests : `npm test` et `cargo test -p labpanel-core`. Pas besoin de compte développeur Apple.
 
 ```
-LabPanel/
-├── LabPanelApp.swift       point d'entrée, fenêtres, menus et raccourcis
-├── Core/                   logique sans interface (testée) : services, adresses, disponibilité
-├── Services/               pages web (WebKit), liste des services, vérifications, dialogues, mises à jour
-├── Views/                  interface SwiftUI : barre d'onglets, page du service, réglages, À propos
-├── Localizable.xcstrings   textes de l'interface, en français (source) et en anglais
-└── AppIcon.icon            icône de l'app (Icon Composer)
-LabPanelTests/              tests (Swift Testing)
+src/                        interface (React, TypeScript, CSS)
+src-tauri/                  l'app : menus, réglages, mises à jour
+src-tauri/src/web/          pages des services (WebKit), dock, trousseau, connexion automatique, dialogues
+crates/labpanel-core/       logique sans interface (testée) et textes anglais (en.json)
 Design/                     image de l'icône, fond du DMG et le script qui le génère
-scripts/make-dmg.sh         fabrique le DMG d'une version et l'appcast de Sparkle
+scripts/make-dmg.sh         fabrique les fichiers d'une version
+scripts/test-transition.sh  essaie la mise à jour 0.2.3 → 0.3.0 sur ton Mac
 ```
 
-Les textes de l'interface sont écrits en français dans le code ; leur traduction anglaise est dans `Localizable.xcstrings` (Xcode y ajoute les nouveaux textes à chaque build : traduis-les dans l'éditeur de catalogue de chaînes d'Xcode).
+L'ancienne version Swift est toujours dans `LabPanel/`.
 
-Pour fabriquer un DMG comme ceux qui sont publiés, `scripts/make-dmg.sh` génère le projet, archive l'app, vérifie sa signature et crée l'image disque. Il lui faut [create-dmg](https://github.com/create-dmg/create-dmg) (`brew install create-dmg`) et un certificat de signature, dont le nom est indiqué en tête du script. Il signe aussi le DMG pour Sparkle et réécrit `appcast.xml`, ce qui demande une clé EdDSA dans ton trousseau (`generate_keys`, fourni avec Sparkle) dont la partie publique est dans `project.yml`.
+Les textes de l'interface sont écrits en français dans le code ; ajoute leur traduction anglaise à `crates/labpanel-core/src/en.json` (`npm test` échoue s'il en manque une).
+
+Pour fabriquer les fichiers publiés, il faut à `scripts/make-dmg.sh` : Xcode 26, [create-dmg](https://github.com/create-dmg/create-dmg) (`brew install create-dmg`), les deux cibles Rust (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`), un certificat de signature dont le nom est indiqué en tête du script, et la clé de mise à jour Tauri.
 
 ## 🤝 Contribuer et signaler un problème
 
@@ -226,7 +238,7 @@ Les signalements de bugs, idées et pull requests sont les bienvenus !
 
 - **Un bug ?** [Ouvre une issue](https://github.com/Aervorn/MacOS_LabPanel/issues/new) avec ta version de macOS, le service concerné (et sa version), ce que tu as fait et ce qui s'est passé.
 - **Une page qui ne marche pas dans LabPanel mais marche dans Safari ?** Dis laquelle : c'est souvent une fenêtre surgissante, un téléchargement ou un certificat à gérer.
-- **Une pull request ?** Garde-la centrée sur un seul changement, vérifie que les tests passent (⌘U), et ajoute la traduction anglaise de tout nouveau texte.
+- **Une pull request ?** Garde-la centrée sur un seul changement, vérifie que les tests passent (`npm test`, `cargo test -p labpanel-core`), et ajoute la traduction anglaise de tout nouveau texte.
 
 ## ⚠️ Avertissement
 
@@ -238,4 +250,4 @@ LabPanel n'est affiliée ni à Ubiquiti, ni à Synology, ni à Proxmox, AdGuard,
 
 LabPanel est distribuée sous [licence MIT](LICENSE).
 
-Les mises à jour utilisent [Sparkle](https://sparkle-project.org), distribué sous licence MIT. Les icônes des services viennent de [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0) ; elles sont téléchargées par l'app, pas livrées avec, et les logos appartiennent à leurs propriétaires.
+LabPanel est construite avec [Tauri](https://tauri.app) (MIT / Apache 2.0) et [React](https://react.dev) (MIT). Les icônes des services viennent de [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache 2.0) ; elles sont téléchargées par l'app, pas livrées avec, et les logos appartiennent à leurs propriétaires.

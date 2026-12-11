@@ -41,6 +41,12 @@ export const usable = (services: Service[]) => services.filter((s) => s.isVisibl
 /** `Proxmox.PNG ` → `proxmox` : on accepte un nom de fichier collé tel quel. */
 export const cleanSlug = (text: string) => text.trim().toLowerCase().replace(/\.(png|svg|webp)$/, "");
 
+/** Zoom suivant d'un service : par dixièmes, entre 50 et 200 %. `0` : taille réelle. */
+export function nextZoom(zoom: number, step: 1 | -1 | 0): number {
+  if (step === 0) return 1;
+  return Math.min(2, Math.max(0.5, Math.round((zoom + step / 10) * 10) / 10));
+}
+
 /** En mode sombre, le logo `-light` quand il existe. En mode clair, toujours le logo ordinaire. */
 export function iconVariant(slug: string, dark: boolean, names: ReadonlySet<string>): string {
   const variant = `${slug}-light`;

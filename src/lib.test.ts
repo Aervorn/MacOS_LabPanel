@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bestGrid, filterServices, fitTabs, isReservedShortcut, moveTo, quickScore, rankServices, recentOrder,
-  iconVariant, searchIcons, shortcutFromKey, shortcutLabel, touch, wrap, type Service,
+  iconVariant, nextZoom, searchIcons, shortcutFromKey, shortcutLabel, touch, wrap, type Service,
 } from "./lib";
 
 const service = (id: string, name: string, host: string): Service => ({
@@ -73,4 +73,12 @@ it("iconVariant ne change de logo qu'en mode sombre", () => {
   expect(iconVariant("proxmox", false, names)).toBe("proxmox");
   expect(iconVariant("unifi", false, names)).toBe("unifi");
   expect(iconVariant("unifi", true, new Set())).toBe("unifi");
+});
+
+it("nextZoom avance par dixièmes, dans les limites", () => {
+  expect(nextZoom(1, 1)).toBe(1.1);
+  expect(nextZoom(1.1, 1)).toBe(1.2);
+  expect(nextZoom(0.5, -1)).toBe(0.5);
+  expect(nextZoom(2, 1)).toBe(2);
+  expect(nextZoom(1.7, 0)).toBe(1);
 });

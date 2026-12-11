@@ -7,7 +7,7 @@ mod web;
 
 use labpanel_core::{
     apply_order, availability_from_curl, default_services, is_memory_low, is_valid_shortcut, needs_new_page,
-    normalize_url, parse_services, tr, Availability, IconSource, Kind, Service, StoredService, KINDS,
+    normalize_url, parse_services, swift_choices, tr, Availability, IconSource, Kind, Service, StoredService, KINDS,
 };
 use std::path::PathBuf;
 use std::process::Command;
@@ -625,10 +625,21 @@ fn build_menu(app: &AppHandle, services: &[Service]) -> tauri::Result<Menu<tauri
             &tr("Revenir à l'accueil du service"),
             "CmdOrCtrl+Shift+H",
         )?)
+        .item(&item(
+            "reload-origin",
+            &tr("Recharger sans le cache"),
+            "CmdOrCtrl+Shift+R",
+        )?)
         .item(&item("back", &tr("Page précédente"), "CmdOrCtrl+[")?)
         .item(&item("forward", &tr("Page suivante"), "CmdOrCtrl+]")?)
         .item(&item("fill", &tr("Remplir l'identifiant"), "CmdOrCtrl+Alt+L")?)
+        .separator()
+        .item(&item("zoom-in", &tr("Agrandir"), "CmdOrCtrl+=")?)
+        .item(&item("zoom-out", &tr("Réduire"), "CmdOrCtrl+-")?)
+        .item(&item("zoom-reset", &tr("Taille réelle"), "CmdOrCtrl+0")?)
+        .separator()
         .item(&item("browser", &tr("Ouvrir dans le navigateur"), "CmdOrCtrl+Alt+O")?)
+        .item(&item("copy", &tr("Copier l'adresse"), "CmdOrCtrl+Shift+C")?)
         .build()?;
 
     // Sans raccourci (`none`), l'entrée reste au menu et la touche revient à la page.
@@ -672,10 +683,28 @@ pub fn run() {
             if let tauri::WindowEvent::Focused(true) = event {
                 let _ = window.emit("active", ());
             }
+            // Fermer la fenêtre masque l'app, comme la version Swift : les pages restent en vie
+            // et le Dock la fait revenir.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    if let Err(error) = window.app_handle().hide() {
+                        eprintln!("LabPanel non masqué : {error}");
+                    }
+                }
+            }
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Pending::default())
         .setup(|app| {
+            // Les réglages de la version Swift sont repris tant qu'ils n'ont pas été changés ici.
+            for (name, value) in swift_choices(&settings::swift_preferences()) {
+                if config_file(app.handle(), name).is_some_and(|path| !path.exists()) {
+                    if let Err(error) = save(app.handle(), name, value.as_bytes()) {
+                        eprintln!("Réglage « {name} » non repris : {error}");
+                    }
+                }
+            }
             // Avant les menus.
             web::language::apply();
             let services = load_services(app.handle());
@@ -684,13 +713,6 @@ pub fn run() {
             app.set_menu(menu)?;
             apply_appearance(app.handle());
             web::watch_control_key(app.handle());
-            // Le délai choisi dans la version Swift est repris, une fois.
-            if config_file(app.handle(), "unload").is_some_and(|path| !path.exists()) {
-                let swift = settings::unload_minutes().map(|minutes| minutes.to_string());
-                if let Some(minutes) = swift.filter(|m| UNLOAD.contains(&m.as_str())) {
-                    let _ = save(app.handle(), "unload", minutes.as_bytes());
-                }
-            }
             watch_inactive_tabs(app.handle().clone());
             if let Err(error) = web::restore_frame(app.handle()) {
                 eprintln!("Place de la fenêtre non rétablie : {error}");

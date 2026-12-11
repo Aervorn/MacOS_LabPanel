@@ -9,6 +9,9 @@
     <string>fr</string>
     <string>en</string>
   </array>
+  <!-- Clé publique Sparkle de LabPanel 0.2.3 : sans elle, Sparkle refuse de passer à cette version. -->
+  <key>SUPublicEDKey</key>
+  <string>eZCHe74IeZ8DBTAY+tVftTLA2+kKJT3xD5e/QmhV2sE=</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>LabPanel affiche les interfaces web des services de ton réseau local.</string>
   <!-- Seule cette clé : en ajouter d'autres ferait ignorer NSAllowsArbitraryLoads. -->

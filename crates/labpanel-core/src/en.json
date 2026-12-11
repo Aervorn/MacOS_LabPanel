@@ -188,5 +188,7 @@
  "Ne jamais décharger cet onglet": "Never unload this tab",
  "Rétablir les services par défaut…": "Restore default services…",
  "Rétablir": "Restore",
- "Les neuf services de départ reviennent, sans adresse. Les adresses, l'ordre des onglets et les services ajoutés sont perdus ; les cookies et les identifiants enregistrés sont effacés, aussi pour LabPanel 0.2.3.": "The nine starting services come back, without addresses. Addresses, tab order and added services are lost; cookies and saved credentials are erased, for LabPanel 0.2.3 too."
+ "Les neuf services de départ reviennent, sans adresse. Les adresses, l'ordre des onglets et les services ajoutés sont perdus ; les cookies et les identifiants enregistrés sont effacés, aussi pour LabPanel 0.2.3.": "The nine starting services come back, without addresses. Addresses, tab order and added services are lost; cookies and saved credentials are erased, for LabPanel 0.2.3 too.",
+ "Recharger sans le cache": "Reload Without Cache",
+ "Taille réelle": "Actual Size"
 }
