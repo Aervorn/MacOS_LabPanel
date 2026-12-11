@@ -1,4 +1,4 @@
-//! Logique de LabPanel sans interface ni macOS, portée de `LabPanel/Core` (version Swift).
+//! Logique de LabPanel sans interface ni macOS, portée de `swift/LabPanel/Core` (version Swift).
 
 pub mod i18n;
 pub use i18n::tr;

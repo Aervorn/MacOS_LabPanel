@@ -9,7 +9,7 @@ xcuserdata/
 
 # Fichiers générés par XcodeGen (`xcodegen generate`)
 LabPanel.xcodeproj/
-Support/Info.plist
+swift/Support/Info.plist
 
 # macOS
 .DS_Store

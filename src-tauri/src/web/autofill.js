@@ -1,4 +1,4 @@
-// Copie à l'identique du script de LabPanel/Services/Autofill.swift (version Swift 0.2.3).
+// Copie à l'identique du script de swift/LabPanel/Services/Autofill.swift (version Swift 0.2.3).
 (() => {
   if (window.__labpanelAutofill) return;
   const channel = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.labpanelAutofill;

@@ -226,7 +226,7 @@ scripts/make-dmg.sh         builds the files of a release
 scripts/test-transition.sh  tries the 0.2.3 → 0.3.0 update on your Mac
 ```
 
-The previous Swift version is still in `LabPanel/`.
+The previous Swift version (0.2.3) is archived in `swift/`, and under the `swift-final` tag.
 
 Interface texts are written in French in the code; add their English translation to `crates/labpanel-core/src/en.json` (`npm test` fails if one is missing).
 

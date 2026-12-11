@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    watch: { ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**", "**/LabPanel/**", "**/build/**"] },
+    watch: { ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**", "**/swift/**", "**/build/**"] },
   },
   build: { outDir: "dist-web", emptyOutDir: true, target: "safari16" },
 });

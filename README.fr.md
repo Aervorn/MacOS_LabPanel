@@ -226,7 +226,7 @@ scripts/make-dmg.sh         fabrique les fichiers d'une version
 scripts/test-transition.sh  essaie la mise à jour 0.2.3 → 0.3.0 sur ton Mac
 ```
 
-L'ancienne version Swift est toujours dans `LabPanel/`.
+L'ancienne version Swift (0.2.3) est archivée dans `swift/`, et sous le tag `swift-final`.
 
 Les textes de l'interface sont écrits en français dans le code ; ajoute leur traduction anglaise à `crates/labpanel-core/src/en.json` (`npm test` échoue s'il en manque une).
 
