@@ -38,6 +38,8 @@ const AUTOFILL_WORLD: &str = "LabPanelAutofill";
 const AUTOFILL_HANDLER: &str = "labpanelAutofill";
 const DARKEN_JS: &str = include_str!("darken.js");
 const DARKEN_WORLD: &str = "LabPanelDarken";
+const ZIGBEE2MQTT_JS: &str = include_str!("zigbee2mqtt.js");
+const FIXES_WORLD: &str = "LabPanelFixes";
 
 /// Emplacement d'une page, en points depuis le coin haut gauche de la fenêtre (pixels CSS).
 #[derive(serde::Deserialize)]
@@ -216,6 +218,19 @@ fn create(app: &AppHandle, service: &Service, frame: NSRect, mtm: MainThreadMark
             &world,
         );
         controller.addUserScript(&script);
+
+        if service.kind == "zigbee2mqtt" {
+            // Dans un monde à part, comme l'assombrissement.
+            let world = WKContentWorld::worldWithName(&NSString::from_str(FIXES_WORLD), mtm);
+            let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                WKUserScript::alloc(mtm),
+                &NSString::from_str(ZIGBEE2MQTT_JS),
+                WKUserScriptInjectionTime::AtDocumentEnd,
+                true,
+                &world,
+            );
+            controller.addUserScript(&script);
+        }
 
         if service.darkens {
             // Dans un monde à part : la politique de sécurité de la page ne bloque pas le style.

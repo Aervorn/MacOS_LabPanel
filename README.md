@@ -62,7 +62,7 @@ And with any style:
 - **Separate cookies per service**: cookies ignore the port, so without this, two services on the same NAS (DSM on `:5001`, Dockhand on `:3000`) would sign each other out. Sign-ins are kept between launches.
 - **Pop-up windows** (Proxmox's noVNC console, DSM viewers…) open in their own window, with the same sign-in.
 - **Downloads** (Home Assistant backups, DSM files…) go to your Downloads folder; **file uploads**, JavaScript dialogs and HTTP passwords (Basic/Digest) work as in a browser.
-- Back / Forward / Reload, **page zoom per service** (⌘= ⌘− ⌘0), ⌘-click a link to open it in your default browser, and Web Inspector (right-click › Inspect Element).
+- Back / Forward / Reload, **page zoom per service** in 5% steps (⌘= ⌘− ⌘0), ⌘-click a link to open it in your default browser, and Web Inspector (right-click › Inspect Element).
 - Light or dark mode is passed on to pages that support it (Home Assistant, AdGuard, Zigbee2MQTT…).
 
 ### 💤 Inactive tabs unloaded
@@ -168,6 +168,11 @@ LabPanel checks for a new version once a day and offers to install it, with its 
 Coming from 0.2.x: your current version offers 0.3.0 like any other update, and your services, sign-ins, saved logins and general settings are carried over.
 
 ## 📝 Changelog
+
+### 0.3.2
+- **Page zoom** now moves in 5% steps instead of 10%.
+- **Settings** (⌘,) now opens on the General page; **Edit** on a tab still opens that service.
+- Zigbee2MQTT no longer shows a horizontal scroll bar.
 
 ### 0.3.1
 - The **Trust** button of a certificate error now turns on the option for that service, so the certificate stays accepted.

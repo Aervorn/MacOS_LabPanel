@@ -1,7 +1,7 @@
 import { locale, t, type Language } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { cleanSlug, DEFAULT_PLAN_SHORTCUT, DEFAULT_SHORTCUT, searchIcons, statusLabel, type AutoLogin, type Kind, type Service } from "./lib";
+import { cleanSlug, DEFAULT_PLAN_SHORTCUT, DEFAULT_SHORTCUT, nextZoom, searchIcons, statusLabel, type AutoLogin, type Kind, type Service } from "./lib";
 import { CDN, loadCatalog } from "./iconCatalog";
 import { ServiceIcon } from "./ServiceIcon";
 import type { BarMode } from "./TabBar";
@@ -41,7 +41,7 @@ interface Props {
   onAppearance: (appearance: Appearance) => void;
   onAvailability: (on: boolean) => void;
   /** Page demandée à l'ouverture ; un nouvel objet à chaque demande. */
-  request: { tab?: SettingsTab };
+  request: { tab?: SettingsTab; id?: string };
   version: string;
   updates: Updates;
   checksUpdates: boolean;
@@ -54,8 +54,16 @@ export function Settings(props: Props) {
   const { services, kinds, onClose } = props;
   const [tab, setTab] = useState<SettingsTab>(props.request.tab ?? "services");
   // « Rechercher les mises à jour » depuis le menu, réglages déjà ouverts.
-  useEffect(() => { if (props.request.tab) setTab(props.request.tab); }, [props.request]);
   const [editing, setEditing] = useState(props.initial ?? services[0]?.id ?? null);
+  // « Modifier » sur un service, réglages déjà ouverts : on passe à ce service.
+  useEffect(() => {
+    const { tab, id } = props.request;
+    if (tab) setTab(tab);
+    else if (id) {
+      setTab("services");
+      setEditing(id);
+    }
+  }, [props.request]);
   const [adding, setAdding] = useState(false);
   const service = services.find((s) => s.id === editing) ?? services[0];
 
@@ -292,9 +300,9 @@ function Editor({ service, kind, status, onUpdate, onRemove, onForget }: Props &
             <span className="spacer" />
             <span className="value">{Math.round(service.zoom * 100)} %</span>
             <button className="tab" aria-label={t("Réduire")} disabled={service.zoom <= 0.5}
-              onClick={() => update({ zoom: Math.round(service.zoom * 10 - 1) / 10 })}>−</button>
+              onClick={() => update({ zoom: nextZoom(service.zoom, -1) })}>−</button>
             <button className="tab" aria-label={t("Agrandir")} disabled={service.zoom >= 2}
-              onClick={() => update({ zoom: Math.round(service.zoom * 10 + 1) / 10 })}>+</button>
+              onClick={() => update({ zoom: nextZoom(service.zoom, 1) })}>+</button>
           </div>
           <div>
             <Confirm label={t("Effacer les cookies et les données…")} confirm={t("Effacer")}

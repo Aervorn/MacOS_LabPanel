@@ -75,9 +75,10 @@ it("iconVariant ne change de logo qu'en mode sombre", () => {
   expect(iconVariant("unifi", true, new Set())).toBe("unifi");
 });
 
-it("nextZoom avance par dixièmes, dans les limites", () => {
-  expect(nextZoom(1, 1)).toBe(1.1);
-  expect(nextZoom(1.1, 1)).toBe(1.2);
+it("nextZoom avance par pas de 5 %, dans les limites", () => {
+  expect(nextZoom(1, 1)).toBe(1.05);
+  expect(nextZoom(1.1, 1)).toBe(1.15);
+  expect(nextZoom(1, -1)).toBe(0.95);
   expect(nextZoom(0.5, -1)).toBe(0.5);
   expect(nextZoom(2, 1)).toBe(2);
   expect(nextZoom(1.7, 0)).toBe(1);

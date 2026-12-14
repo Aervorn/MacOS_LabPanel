@@ -243,7 +243,7 @@ export default function App() {
     if (overlay?.kind === "settings") return setOverlay(null);
     cycling.current = null;
     await capture();
-    setOverlay({ kind: "settings" });
+    setOverlay({ kind: "settings", tab: "general" });
   }
 
   /** Comme ⌘R ; le clavier retourne ensuite dans la page. */

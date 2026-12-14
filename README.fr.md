@@ -62,7 +62,7 @@ Et avec tous :
 - **Cookies séparés par service** : les cookies ignorent le port ; sans cette séparation, deux services du même NAS (DSM sur `:5001`, Dockhand sur `:3000`) se déconnecteraient l'un l'autre. Les connexions sont gardées d'un lancement à l'autre.
 - Les **fenêtres surgissantes** (console noVNC de Proxmox, visionneuses de DSM…) s'ouvrent dans leur propre fenêtre, avec la même connexion.
 - Les **téléchargements** (sauvegardes de Home Assistant, fichiers de DSM…) vont dans ton dossier Téléchargements ; l'**envoi de fichiers**, les dialogues JavaScript et les mots de passe HTTP (Basic/Digest) fonctionnent comme dans un navigateur.
-- Précédent / Suivant / Recharger, **zoom par service** (⌘= ⌘− ⌘0), ⌘-clic sur un lien pour l'ouvrir dans ton navigateur, et l'Inspecteur web (clic droit › Inspecter l'élément).
+- Précédent / Suivant / Recharger, **zoom par service** par pas de 5 % (⌘= ⌘− ⌘0), ⌘-clic sur un lien pour l'ouvrir dans ton navigateur, et l'Inspecteur web (clic droit › Inspecter l'élément).
 - Le mode clair ou sombre est transmis aux pages qui le gèrent (Home Assistant, AdGuard, Zigbee2MQTT…).
 
 ### 💤 Onglets inactifs déchargés
@@ -168,6 +168,11 @@ LabPanel cherche une nouvelle version une fois par jour et propose de l'installe
 Depuis une 0.2.x : ta version actuelle propose la 0.3.0 comme n'importe quelle mise à jour, et tes services, connexions, identifiants enregistrés et réglages généraux sont repris.
 
 ## 📝 Historique
+
+### 0.3.2
+- Le **zoom de la page** avance désormais par pas de 5 % au lieu de 10 %.
+- Les **réglages** (⌘,) s'ouvrent sur la page Général ; **Modifier** sur un onglet ouvre toujours ce service.
+- Zigbee2MQTT n'affiche plus de barre de défilement horizontale.
 
 ### 0.3.1
 - Le bouton **Faire confiance** d'une erreur de certificat coche désormais l'option du service : le certificat reste accepté.
