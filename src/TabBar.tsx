@@ -35,8 +35,8 @@ export function TabBar({ mode, unloaded, services, current, side, status, onOpen
     const element = bar.current;
     if (!element || mode !== "names") return setFitting(null);
     const measure = () => {
-      // La règle contient tous les boutons, en gras : le service actif ne déborde jamais.
-      const widths = [...ruler.current!.children].map((child) => (child as HTMLElement).offsetWidth);
+      // La règle contient tous les boutons, tels qu'affichés (le service actif est un peu plus large).
+      const widths = [...ruler.current!.children].map((child) => child.getBoundingClientRect().width);
       const padding = 8;
       setFitting(fitTabs(widths, element.clientWidth - padding, currentIndex, GAP, MORE));
     };
@@ -70,7 +70,7 @@ export function TabBar({ mode, unloaded, services, current, side, status, onOpen
       {mode === "names" && (
         <div ref={ruler} className="ruler" aria-hidden>
           {services.map((s) => (
-            <span key={s.id} className="tab active">
+            <span key={s.id} className={s.id === current ? "tab active" : "tab"}>
               <ServiceIcon service={s} size={17} />
               <span>{s.name}</span>
             </span>

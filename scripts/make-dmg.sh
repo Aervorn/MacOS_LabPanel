@@ -165,7 +165,7 @@ VERSION="$VERSION" SIGNATURE="$SIGNATURE" \
 URL="https://github.com/$REPO/releases/download/v$VERSION/LabPanel-$VERSION.app.tar.gz" \
 NOTES_EN="$(changes README.md)" NOTES_FR="$(changes README.fr.md)" python3 - > dist/latest.json <<'PY'
 import datetime, json, os, re
-def plain(text):  # la fenêtre de l'app affiche du texte simple
+def plain(text):  # jusqu'à la 0.3.3, l'app affiche du texte simple
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text.strip())
     return text.replace("**", "").replace("`", "")
 entry = {"signature": os.environ["SIGNATURE"], "url": os.environ["URL"]}
@@ -173,6 +173,8 @@ print(json.dumps({
     "version": os.environ["VERSION"],
     "notes": plain(os.environ["NOTES_EN"]),
     "notes_fr": plain(os.environ["NOTES_FR"]),
+    # Format commun aux apps Aervorn, lu par les versions après la 0.3.3 (`src/notes.ts`).
+    "notes_md": f"<!-- lang:en -->\n{os.environ['NOTES_EN'].strip()}\n<!-- lang:fr -->\n{os.environ['NOTES_FR'].strip()}\n",
     "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     # Une seule archive universelle pour les deux processeurs.
     "platforms": {"darwin-aarch64": entry, "darwin-x86_64": entry},

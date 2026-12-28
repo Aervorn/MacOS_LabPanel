@@ -52,13 +52,16 @@ header {
 .tab.loading svg { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .tab .dot { position: absolute; top: -3px; right: -3px; }
+/* Version installée, ou mise à jour à installer */
+.tab.version-badge { font-variant-numeric: tabular-nums; }
+.tab.version-badge .dot { position: static; }
 /* Sert à mesurer les boutons, jamais visible */
 .ruler { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; }
-.ruler .tab { padding: 0 11px; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: transparent; flex: none; }
 .dot.online { background: var(--success); }
 .dot.certificate { background: var(--warning); }
 .dot.offline { background: var(--danger); }
+.dot.unknown { background: var(--text-tertiary); }
 kbd { font: 10.5px var(--font); padding: 1px 5px; border-radius: 5px; background: var(--card); border: 1px solid var(--card-border); color: var(--text-tertiary); }
 .notice { font-size: 11.5px; color: var(--text-secondary); pointer-events: none; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -124,7 +127,6 @@ main { flex: 1; min-height: 0; position: relative; }
 .value { color: var(--text-tertiary); user-select: text; }
 .remove { display: flex; justify-content: center; }
 .remove .confirm { align-items: center; text-align: center; }
-.release-notes { max-height: 220px; overflow: auto; white-space: pre-wrap; font: 12px/1.5 var(--font); user-select: text; }
 .settings-body .chips { justify-content: center; flex: none; }
 .settings-body > .column { flex: none; }
 .field { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; }
@@ -161,6 +163,7 @@ header .segmented { align-self: center; }
 .backdrop span { flex: 1; min-width: 0; }
 .backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: top; filter: blur(4px); }
 .backdrop::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.22); }
+.backdrop.still::after { content: none; }
 /* La liste et son sous-menu, centrés ensemble ; les clics à côté vont au fond, qui ferme. */
 .combo { position: relative; flex: 1; min-height: 0; width: min(796px, 100%); display: flex; align-items: flex-start; pointer-events: none; }
 .side { position: relative; align-self: stretch; flex: none; width: 236px; }
@@ -192,3 +195,21 @@ header .segmented { align-self: center; }
 .about button { color: var(--accent); }
 .about .credits button { padding: 0; font: inherit; }
 .about .source { margin-top: 14px; }
+
+/* Fenêtre de mise à jour, reprise de Glypho ; au-dessus de tout, réglages compris. */
+.modal { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.45)); }
+.dialog { display: flex; flex-direction: column; width: 480px; max-width: 92vw; max-height: 88vh; padding: 20px; overflow-y: auto; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 0.5px var(--card-border), 0 10px 30px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.45)); }
+.dialog > * { flex: none; }
+.dialog h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+.dialog p { margin: 0; line-height: 1.5; color: var(--text-secondary); user-select: text; }
+.update-notes { max-height: 260px; margin-top: 14px; padding: 12px 14px; overflow-y: auto; border: 1px solid var(--separator); border-radius: 8px; background: var(--bg); user-select: text; }
+.update-notes h3 { margin: 0 0 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); }
+.update-notes ul { margin: 0; padding-left: 18px; }
+.update-notes li { margin: 0 0 6px; line-height: 1.45; }
+.update-notes li.plain { list-style: none; margin-left: -18px; }
+.update-notes code { padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--text) 7%, transparent); font: 12px ui-monospace, "SF Mono", Menlo, monospace; }
+.dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.dialog .actions button { height: 28px; padding: 0 14px; border: 1px solid var(--separator); border-radius: 8px; background: var(--card); box-shadow: var(--shadow-segment); font-weight: 500; white-space: nowrap; }
+.dialog .actions button:hover { background: color-mix(in srgb, var(--text) 4%, var(--card)); }
+.dialog .actions .primary { border-color: transparent; background: var(--accent); color: #fff; }
+.dialog .actions .primary:hover { background: var(--accent); filter: brightness(0.94); }

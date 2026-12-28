@@ -165,11 +165,17 @@ Cookies and site data are stored by WebKit in your user Library, separately for 
 
 ## 🔄 Updating
 
-LabPanel checks for a new version once a day and offers to install it, with its release notes (or use **LabPanel › Check for Updates…**). Nothing is installed without your consent. Updates are signed, and LabPanel refuses any file that wasn't signed by the author. Automatic checking can be turned off in **Settings › Updates**. Your services and sign-ins are kept.
+LabPanel checks for a new version once a day and offers to install it, with its release notes (or use **LabPanel › Check for Updates…**). The top bar shows the installed version, with a green dot when it's up to date; a red dot and **Update** mean a new version is out: click to see its notes and install it. Nothing is installed without your consent. Updates are signed, and LabPanel refuses any file that wasn't signed by the author. Automatic checking can be turned off in **Settings › Updates**. Your services and sign-ins are kept.
 
 Coming from 0.2.x: your current version offers 0.3.0 like any other update, and your services, sign-ins, saved logins and general settings are carried over.
 
 ## 📝 Changelog
+
+### 0.3.4
+- **Version indicator** in the top bar: a green dot when LabPanel is up to date, a red dot and **Update** when a new version is available. Click it to check for updates or see the new version.
+- New **update window** with the release notes, as in the other apps. It only opens when you ask for it.
+- Download progress shows in the top bar, and the update stays available if the installation fails.
+- With tabs set to **Names**, a tab no longer goes into the “+N” menu when there is room to show it.
 
 ### 0.3.3
 - **Automatic sign-in** now only fills when signing in, for every service: a password asked for in their settings (for example the account of a Home Assistant integration) is left alone.

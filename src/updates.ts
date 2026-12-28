@@ -29,15 +29,28 @@ function remembered(): number | null {
 
 export function useUpdates(automatic: boolean, development: boolean) {
   const [state, setState] = useState<UpdateState>(() => ({ status: "idle", progress: null, lastCheck: remembered() }));
-  const busy = useRef(false);
+  const latest = useRef(state);
+  latest.current = state;
+  const search = useRef<Promise<UpdateState> | null>(null);
+  /** La recherche en cours est automatique : une erreur (hors ligne…) ne s'affiche pas. */
+  const quiet = useRef(true);
+  const installing = useRef(false);
 
-  /** `quiet` : recherche automatique, une erreur (hors ligne…) ne s'affiche pas. */
-  async function check(quiet = false) {
-    if (busy.current) return;
-    busy.current = true;
-    // Une mise à jour déjà trouvée reste proposée pendant (et après) une recherche automatique.
-    const keeps = (old: UpdateState) => quiet && old.status === "available";
-    setState((old) => (keeps(old) ? old : { ...old, status: "checking" }));
+  /** `automatic` : recherche non demandée. Une seule à la fois : une demande rejoint celle en cours. */
+  function check(automatic = false): Promise<UpdateState> {
+    if (installing.current) return Promise.resolve(latest.current);
+    if (!automatic) quiet.current = false;
+    search.current ??= run().finally(() => {
+      search.current = null;
+      quiet.current = true;
+    });
+    return search.current;
+  }
+
+  async function run(): Promise<UpdateState> {
+    // Une mise à jour déjà trouvée (ou en cours d'installation) reste proposée pendant et après la recherche.
+    const kept = (old: UpdateState) => old.status === "available" || old.status === "installing";
+    setState((old) => (kept(old) ? old : { ...old, status: "checking" }));
     try {
       const found = await invoke<{ version: string; notes: string | null } | null>("update_check");
       const lastCheck = Date.now();
@@ -46,27 +59,32 @@ export function useUpdates(automatic: boolean, development: boolean) {
       } catch {
         // La date de la dernière recherche n'est qu'un confort.
       }
-      setState(found
+      const next: UpdateState = found
         ? { status: "available", version: found.version, notes: found.notes, progress: null, lastCheck }
-        : { status: "upToDate", progress: null, lastCheck });
+        : { status: "upToDate", progress: null, lastCheck };
+      setState((old) => (old.status === "installing" ? old : next));
+      return next;
     } catch (error) {
-      setState((old) => (keeps(old) ? old : quiet ? { ...old, status: "idle" } : { ...old, status: "error", error: String(error) }));
-    } finally {
-      busy.current = false;
+      const silent = quiet.current;
+      const failed: UpdateState = { status: "error", error: String(error), progress: null, lastCheck: latest.current.lastCheck };
+      setState((old) => (kept(old) ? old : silent ? { ...old, status: "idle" } : failed));
+      return failed;
     }
   }
 
-  async function install() {
-    if (busy.current) return;
-    busy.current = true;
+  /** Renvoie l'erreur ; la mise à jour reste alors proposée. En cas de succès, l'app redémarre. */
+  async function install(): Promise<string | null> {
+    if (installing.current) return null;
+    installing.current = true;
     setState((old) => ({ ...old, status: "installing", progress: null }));
     try {
-      // L'app redémarre : la commande ne revient qu'en cas d'échec.
       await invoke("update_install");
+      return null;
     } catch (error) {
-      setState((old) => ({ ...old, status: "error", error: String(error) }));
+      setState((old) => ({ ...old, status: "available", progress: null }));
+      return String(error);
     } finally {
-      busy.current = false;
+      installing.current = false;
     }
   }
 

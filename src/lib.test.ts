@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bestGrid, filterServices, fitTabs, isReservedShortcut, moveTo, quickScore, rankServices, recentOrder,
-  iconVariant, nextZoom, searchIcons, shortcutFromKey, shortcutLabel, touch, wrap, type Service,
+  iconVariant, nextZoom, searchIcons, shortcutFromKey, shortcutLabel, touch, versionBadge, wrap, type Service,
 } from "./lib";
 
 const service = (id: string, name: string, host: string): Service => ({
@@ -82,4 +82,21 @@ it("nextZoom avance par pas de 5 %, dans les limites", () => {
   expect(nextZoom(0.5, -1)).toBe(0.5);
   expect(nextZoom(2, 1)).toBe(2);
   expect(nextZoom(1.7, 0)).toBe(1);
+});
+
+describe("indicateur de version", () => {
+  const badge = (status: Parameters<typeof versionBadge>[0]["status"], progress: number | null = null) => {
+    const { dot, label } = versionBadge({ status, version: "0.4.0", progress }, "0.3.3");
+    return [dot, label];
+  };
+
+  it("vert à jour, rouge si une mise à jour attend", () => {
+    expect(badge("upToDate")).toEqual(["online", "0.3.3"]);
+    expect(badge("available")).toEqual(["offline", "Mise à jour"]);
+    expect(badge("installing", 0.421)).toEqual(["offline", "Téléchargement… 42 %"]);
+  });
+
+  it("n'annonce pas « à jour » sans l'avoir vérifié", () => {
+    for (const status of ["idle", "checking", "error"] as const) expect(badge(status)).toEqual(["unknown", "0.3.3"]);
+  });
 });

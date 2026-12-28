@@ -25,16 +25,16 @@ pub async fn update_check(app: AppHandle, pending: State<'_, Pending>) -> Result
         }
         other => tr("Recherche impossible : {error}").replace("{error}", &other.to_string()),
     })?;
-    let found = update.as_ref().map(|u| Found {
-        version: u.version.clone(),
-        // `latest.json` porte les notes en anglais (`notes`) et en français (`notes_fr`).
-        notes: u
-            .raw_json
-            .get("notes_fr")
-            .and_then(|notes| notes.as_str())
-            .filter(|_| crate::web::language::apply() == "fr")
-            .map(str::to_string)
-            .or_else(|| u.body.clone()),
+    let found = update.as_ref().map(|u| {
+        let text = |key: &str| u.raw_json.get(key).and_then(|notes| notes.as_str()).map(str::to_string);
+        Found {
+            version: u.version.clone(),
+            // `notes_md` : les deux langues, mises en forme (l'interface choisit). Jusqu'à la 0.3.3,
+            // `latest.json` n'a que du texte simple, en anglais (`notes`) et en français (`notes_fr`).
+            notes: text("notes_md")
+                .or_else(|| text("notes_fr").filter(|_| crate::web::language::apply() == "fr"))
+                .or_else(|| u.body.clone()),
+        }
     });
     *pending.0.lock().unwrap() = update;
     Ok(found)

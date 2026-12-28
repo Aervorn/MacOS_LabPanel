@@ -165,11 +165,17 @@ Les cookies et données des sites sont rangés par WebKit dans ta bibliothèque 
 
 ## 🔄 Mises à jour
 
-LabPanel cherche une nouvelle version une fois par jour et propose de l'installer, avec ses notes (ou **LabPanel › Rechercher les mises à jour…**). Rien ne s'installe sans ton accord. Les mises à jour sont signées, et LabPanel refuse tout fichier qui n'a pas été signé par son auteur. La recherche automatique se désactive dans **Réglages › Mises à jour**. Tes services et tes connexions sont conservés.
+LabPanel cherche une nouvelle version une fois par jour et propose de l'installer, avec ses notes (ou **LabPanel › Rechercher les mises à jour…**). La barre du haut affiche la version installée, avec une pastille verte si elle est à jour ; une pastille rouge et **Mise à jour** signalent une nouvelle version : clique pour voir ses notes et l'installer. Rien ne s'installe sans ton accord. Les mises à jour sont signées, et LabPanel refuse tout fichier qui n'a pas été signé par son auteur. La recherche automatique se désactive dans **Réglages › Mises à jour**. Tes services et tes connexions sont conservés.
 
 Depuis une 0.2.x : ta version actuelle propose la 0.3.0 comme n'importe quelle mise à jour, et tes services, connexions, identifiants enregistrés et réglages généraux sont repris.
 
 ## 📝 Historique
+
+### 0.3.4
+- **Indicateur de version** dans la barre du haut : pastille verte si LabPanel est à jour, pastille rouge et **Mise à jour** quand une nouvelle version est disponible. Clique dessus pour lancer une recherche ou voir la mise à jour.
+- Nouvelle **fenêtre de mise à jour** avec les nouveautés, comme dans les autres apps. Elle ne s'ouvre qu'à ta demande.
+- L'avancement du téléchargement s'affiche dans la barre du haut, et la mise à jour reste proposée si l'installation échoue.
+- Avec les onglets en **Noms**, un onglet ne passe plus dans le menu « +N » alors qu'il a la place de s'afficher.
 
 ### 0.3.3
 - La **connexion automatique** ne remplit plus qu'à la connexion, pour tous les services : un mot de passe demandé dans leurs réglages (par exemple le compte d'une intégration dans Home Assistant) n'est plus touché.

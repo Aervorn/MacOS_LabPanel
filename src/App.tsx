@@ -5,13 +5,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { About } from "./About";
 import { Dock } from "./Dock";
 import { Gear, Reload, Search } from "./icons";
-import { nextZoom, recentOrder, shortcutLabel, statusLabel, touch, usable, wrap, type Kind, type Service } from "./lib";
+import { nextZoom, recentOrder, shortcutLabel, statusLabel, touch, usable, versionBadge, wrap, type Kind, type Service } from "./lib";
 import { Plan } from "./Plan";
 import { ServiceIcon } from "./ServiceIcon";
 import { Settings, type Appearance, type SettingsTab } from "./Settings";
 import { Switcher, type SwitcherAction } from "./Switcher";
 import { TabBar, type BarMode } from "./TabBar";
 import type { PageState, Status } from "./types";
+import { UpdateDialog } from "./UpdateDialog";
 import { useUpdates } from "./updates";
 
 type Overlay = { kind: "about" } | { kind: "plan" } | { kind: "switcher" } | { kind: "settings"; id?: string; tab?: SettingsTab } | { kind: "recent"; order: string[]; index: number } | null;
@@ -62,6 +63,8 @@ export default function App() {
   const [checksUpdates, setChecksUpdates] = useState(false);
   const [development, setDevelopment] = useState(true);
   const updates = useUpdates(checksUpdates, development);
+  /** Fenêtre de mise à jour, au-dessus des pages ou des réglages. */
+  const [updateOpen, setUpdateOpen] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
   const [side, setSide] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
@@ -90,6 +93,10 @@ export default function App() {
 
   const byId = (id: string | null) => services?.find((s) => s.id === id);
   const shown = [current, side].filter((id): id is string => !!id);
+  /** Un écran de l'interface remplace les pages (vues natives, que le HTML ne peut pas recouvrir). */
+  const covered = !!overlay || updateOpen;
+  /** `0.3.3 (9)` → `0.3.3` */
+  const installed = version.split(" ")[0];
 
   useEffect(() => {
     invoke<Startup>("startup").then((start) => {
@@ -267,11 +274,29 @@ export default function App() {
     setOverlay({ kind: "plan" });
   }
 
-  /** Depuis le menu ou le bouton de la barre du haut. */
-  async function showUpdates() {
+  async function openUpdate() {
     cycling.current = null;
     await capture();
-    setOverlay({ kind: "settings", tab: "updates" });
+    // Les réglages restent derrière ; les autres écrans se ferment.
+    setOverlay((old) => (old?.kind === "settings" ? old : null));
+    setUpdateOpen(true);
+  }
+
+  /** Recherche demandée. « À jour » n'est annoncé que depuis le menu : dans la barre, la pastille suffit ;
+      les réglages affichent eux-mêmes le résultat, erreur comprise. */
+  async function checkUpdates(from: "bar" | "menu" | "settings") {
+    if (updates.state.status === "installing") return;
+    if (updates.state.status === "available") return openUpdate();
+    const result = await updates.check();
+    // L'écran a pu changer pendant la recherche.
+    if (result.status === "available") handlers.current.openUpdate();
+    else if (from === "menu" && result.status === "upToDate") notify(t("LabPanel {version} est à jour.", { version: installed }), 4);
+    else if (from !== "settings" && result.error) report(result.error);
+  }
+
+  function installUpdate() {
+    setUpdateOpen(false);
+    updates.install().then((error) => error && report(error));
   }
 
   async function showAbout() {
@@ -336,21 +361,21 @@ export default function App() {
 
   // Les écouteurs sont posés une fois ; ils passent par cette référence pour voir l'état du moment.
   const handlers = useRef({
-    menu: (_: string) => {}, released: () => {}, dock: (_: string, __: boolean) => {}, dockMenu: (_: string) => {},
+    openUpdate: () => {}, menu: (_: string) => {}, released: () => {}, dock: (_: string, __: boolean) => {}, dockMenu: (_: string) => {},
   });
   handlers.current = {
+    openUpdate,
     released: commitCycle,
     dock: open,
     dockMenu: showMenu,
     menu: (action) => {
+      // La fenêtre de mise à jour attend une réponse.
+      if (updateOpen) return;
       if (action.startsWith("tab:")) {
         const [, what, id] = action.split(":");
         runMenu(what, id);
       } else if (action === "settings") toggleSettings();
-      else if (action === "updates") {
-        showUpdates();
-        updates.check();
-      }
+      else if (action === "updates") checkUpdates("menu");
       else if (action === "about") showAbout();
       // Pendant les réglages, les autres raccourcis ne font rien.
       else if (overlay?.kind === "settings") return;
@@ -408,26 +433,27 @@ export default function App() {
     if (!element || !services) return;
     const box = element.getBoundingClientRect();
     const width = shown.length > 1 ? (box.width - GAP) / 2 : box.width;
-    const panes = overlay
+    const panes = covered
       ? []
       : shown
           .map((id, i) => ({ id, x: box.left + i * (width + GAP), y: box.top, width, height: box.height }))
           .filter((pane) => !pages[pane.id]?.error);
-    const target = overlay ? "ui" : (current ?? "");
+    const target = covered ? "ui" : (current ?? "");
     const moved = focused.current !== target;
     focused.current = target;
     invoke("web_layout", { panes, keep: shown })
       .then(() => {
         if (!moved) return;
-        return overlay ? invoke("ui_focus") : invoke("web_focus", { id: target });
+        return covered ? invoke("ui_focus") : invoke("web_focus", { id: target });
       })
       .catch(report);
-  }, [services, current, side, overlay, pages, size]);
+  }, [services, current, side, covered, pages, size]);
 
   if (!services) return null;
 
   const named = bar === "dock" ? byId(hovered ?? current) : undefined;
   const namedState = named && status[named.id];
+  const badge = versionBadge(updates.state, installed);
 
   return (
     <>
@@ -451,9 +477,10 @@ export default function App() {
             onOpen={open} onMenu={showMenu} onMore={(ids) => invoke("overflow_menu", { ids }).catch(report)} />
         )}
         {notice && <span className="notice">{notice}</span>}
-        {updates.state.status === "available" && (
-          <button className="tab active" onClick={showUpdates}>{t("Mise à jour {version}", { version: updates.state.version! })}</button>
-        )}
+        <button className="tab version-badge" title={badge.title} onClick={() => checkUpdates("bar")}>
+          <span className={`dot ${badge.dot}`} />
+          {badge.label}
+        </button>
         <button className="tab" title={shortcut === "none" ? t("Aller à un service") : t("Aller à un service ({keys})", { keys: shortcutLabel(shortcut) })}
           aria-label={t("Aller à un service")} onClick={toggleSwitcher}>
           <Search />
@@ -496,6 +523,12 @@ export default function App() {
           })}
         </div>
 
+        {/* Les pages sont masquées sous la fenêtre de mise à jour : leur image les remplace. */}
+        {updateOpen && !overlay && (
+          <div className="backdrop still">
+            {shown.map((id) => <span key={id}>{thumbs[id] && <img src={thumbs[id]} alt="" />}</span>)}
+          </div>
+        )}
         {overlay?.kind === "about" && (
           <About version={version} backdrop={shown.map((id) => thumbs[id])} onClose={() => setOverlay(null)} />
         )}
@@ -532,7 +565,7 @@ export default function App() {
       </main>
 
       {bar === "dock" && (
-        <Dock unloaded={unloaded} services={services} current={current} side={side} status={status} hidden={!!overlay}
+        <Dock unloaded={unloaded} services={services} current={current} side={side} status={status} hidden={covered}
           autoHides={dockHides} delay={Number(dockDelay)}
           width={size.width} />
       )}
@@ -556,9 +589,14 @@ export default function App() {
           onBar={(value) => { setBar(value); choose("bar", value); }}
           onAppearance={(value) => { setAppearance(value); choose("appearance", value); }}
           onAvailability={(on) => { setAvailability(on); choose("availability", on ? "on" : "off"); }}
-          request={overlay} version={version} updates={updates} checksUpdates={checksUpdates}
+          request={overlay} version={version} updates={updates} onCheckUpdates={() => checkUpdates("settings")} checksUpdates={checksUpdates}
           onChecksUpdates={(on) => { setChecksUpdates(on); choose("updates", on ? "on" : "off"); }}
           notice={notice} onClose={() => setOverlay(null)} />
+      )}
+
+      {updateOpen && (
+        <UpdateDialog version={updates.state.version ?? ""} current={installed} notes={updates.state.notes ?? null}
+          onInstall={installUpdate} onClose={() => setUpdateOpen(false)} />
       )}
     </>
   );

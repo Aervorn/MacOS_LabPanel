@@ -1,7 +1,7 @@
 import { locale, t, type Language } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { cleanSlug, DEFAULT_PLAN_SHORTCUT, DEFAULT_SHORTCUT, nextZoom, searchIcons, statusLabel, type AutoLogin, type Kind, type Service } from "./lib";
+import { cleanSlug, DEFAULT_PLAN_SHORTCUT, DEFAULT_SHORTCUT, downloadLabel, nextZoom, searchIcons, statusLabel, type AutoLogin, type Kind, type Service } from "./lib";
 import { CDN, loadCatalog } from "./iconCatalog";
 import { ServiceIcon } from "./ServiceIcon";
 import type { BarMode } from "./TabBar";
@@ -45,6 +45,8 @@ interface Props {
   request: { tab?: SettingsTab; id?: string };
   version: string;
   updates: Updates;
+  /** Cherche, ou montre la mise à jour déjà trouvée. */
+  onCheckUpdates: () => void;
   checksUpdates: boolean;
   onChecksUpdates: (on: boolean) => void;
   /** Message en cours (erreur d'enregistrement…) : l'écran couvre la barre du haut, il le montre donc lui-même. */
@@ -56,7 +58,6 @@ interface Props {
 export function Settings(props: Props) {
   const { services, kinds, onClose } = props;
   const [tab, setTab] = useState<SettingsTab>(props.request.tab ?? "services");
-  // « Rechercher les mises à jour » depuis le menu, réglages déjà ouverts.
   const [editing, setEditing] = useState(props.initial ?? services[0]?.id ?? null);
   // « Modifier » sur un service, réglages déjà ouverts : on passe à ce service.
   useEffect(() => {
@@ -193,8 +194,8 @@ function General({ onReset, unload, onUnload, language, onLanguage, bar, appeara
   );
 }
 
-function UpdatesPage({ version, updates, checksUpdates, onChecksUpdates }: Props) {
-  const { state, check, install, development } = updates;
+function UpdatesPage({ version, updates, onCheckUpdates, checksUpdates, onChecksUpdates }: Props) {
+  const { state, development } = updates;
   const busy = state.status === "checking" || state.status === "installing";
   const last = state.lastCheck
     ? new Date(state.lastCheck).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })
@@ -212,26 +213,16 @@ function UpdatesPage({ version, updates, checksUpdates, onChecksUpdates }: Props
           <span className={state.status === "error" ? "note bad" : "note"}>
             {state.status === "checking" ? t("Recherche…")
               : state.status === "upToDate" ? t("LabPanel est à jour.")
+              : state.status === "available" ? t("LabPanel {version} est disponible", { version: state.version! })
+              : state.status === "installing" ? downloadLabel(state.progress)
               : state.status === "error" ? state.error : ""}
           </span>
           <span className="spacer" />
-          <button className="tab" disabled={busy} onClick={() => check()}>{t("Rechercher maintenant")}</button>
+          <button className={state.status === "available" ? "tab active" : "tab"} disabled={busy} onClick={onCheckUpdates}>
+            {state.status === "available" ? t("Voir la mise à jour") : t("Rechercher maintenant")}
+          </button>
         </div>
       </Section>
-      {(state.status === "available" || state.status === "installing") && (
-        <Section title={t("LabPanel {version} est disponible", { version: state.version! })}>
-          {state.notes && <pre className="release-notes">{state.notes}</pre>}
-          <div className="row">
-            <span className="note">
-              {state.status === "installing"
-                ? state.progress === null ? t("Téléchargement…") : t("Téléchargement… {percent} %", { percent: Math.round(state.progress * 100) })
-                : ""}
-            </span>
-            <span className="spacer" />
-            <button className="tab active" disabled={busy || development} onClick={install}>{t("Installer et relancer")}</button>
-          </div>
-        </Section>
-      )}
     </div>
   );
 }
