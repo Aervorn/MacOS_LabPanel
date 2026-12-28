@@ -1,7 +1,7 @@
 //! Langue de LabPanel : celle du Mac, ou celle imposée par la clé `AppleLanguages` de l'app,
 //! la même que la version Swift. macOS la lit au lancement pour ses propres fenêtres.
 
-use labpanel_core::i18n;
+use labpanel_core::{i18n, tr};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::AnyThread;
@@ -55,7 +55,7 @@ pub fn apply() -> &'static str {
 }
 
 pub fn set(choice: &str) -> Result<&'static str, String> {
-    let defaults = defaults().ok_or("préférences inaccessibles")?;
+    let defaults = defaults().ok_or_else(|| tr("Dossier des réglages introuvable."))?;
     let key = NSString::from_str(KEY);
     match choice {
         "system" => defaults.removeObjectForKey(&key),
@@ -63,7 +63,7 @@ pub fn set(choice: &str) -> Result<&'static str, String> {
             let list = NSArray::from_retained_slice(&[NSString::from_str(choice)]);
             unsafe { defaults.setObject_forKey(Some(&list), &key) };
         }
-        _ => return Err("langue inconnue".into()),
+        _ => return Err(tr("Réglage inconnu.")),
     }
     Ok(apply())
 }

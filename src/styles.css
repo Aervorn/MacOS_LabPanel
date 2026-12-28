@@ -60,7 +60,7 @@ header {
 .dot.certificate { background: var(--warning); }
 .dot.offline { background: var(--danger); }
 kbd { font: 10.5px var(--font); padding: 1px 5px; border-radius: 5px; background: var(--card); border: 1px solid var(--card-border); color: var(--text-tertiary); }
-.notice { font-size: 11.5px; color: var(--text-secondary); pointer-events: none; white-space: nowrap; }
+.notice { font-size: 11.5px; color: var(--text-secondary); pointer-events: none; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 main { flex: 1; min-height: 0; position: relative; }
 .panes { display: flex; gap: 6px; height: 100%; }

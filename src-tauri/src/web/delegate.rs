@@ -420,9 +420,9 @@ impl Delegate {
         unsafe { msg_send![super(this), init] }
     }
 
-    /// Réglages modifiés sans que la page soit à recréer.
-    pub fn update(&self, service: Service) {
-        *self.ivars().service.borrow_mut() = service;
+    /// Réglages modifiés sans que la page soit à recréer. Rend l'ancien mode de connexion automatique.
+    pub fn update(&self, service: Service) -> AutoLogin {
+        self.ivars().service.replace(service).auto_login
     }
 
     /// L'identifiant a changé dans le trousseau : il sera relu au prochain remplissage.
@@ -494,8 +494,9 @@ impl Delegate {
     ) -> Option<Retained<WKWebView>> {
         if unsafe { action.navigationType() } == WKNavigationType::LinkActivated {
             if let Some(url) = unsafe { action.request() }.URL() {
-                let same = url.host().is_some_and(|h| self.is_service_host(&h.to_string()));
-                if !same {
+                // Sans hôte (`blob:`, `about:`), le document vient de la page : le navigateur ne pourrait pas l'ouvrir.
+                let elsewhere = url.host().is_some_and(|h| !self.is_service_host(&h.to_string()));
+                if elsewhere {
                     NSWorkspace::sharedWorkspace().openURL(&url);
                     return None;
                 }

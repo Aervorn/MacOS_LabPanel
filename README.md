@@ -80,6 +80,7 @@ Proxmox, DSM and UniFi consoles ship with a self-signed certificate. LabPanel ac
 For services that keep signing you out (Proxmox…), LabPanel can fill the login form with a username and password stored in your **Mac's keychain**, and submit it if you like. It handles forms built after the page loads (Proxmox), two-step logins (DSM) and forms inside Shadow DOM (Home Assistant).
 
 - The filling script runs in an isolated JavaScript world the page can't see, and the app only gives the login to pages on the service's own host.
+- LabPanel only fills by itself when signing in: a password asked for in a service's settings (a Home Assistant integration, a registry in Dockhand…) is left alone.
 - If sign-in fails, the form isn't submitted again for two minutes, so a wrong password can't lock your account.
 - **Fill Login** (⌥⌘L, or right-click a tab) fills the current page at any time.
 - The password is only read from the keychain when a login form shows up. With a development build (built on your Mac), macOS asks for keychain access again after each build, because the signature changes: click **Always Allow**.
@@ -92,8 +93,8 @@ Once a minute (every 15 seconds for a service that's down, and when you come bac
 
 - The nine starting services, plus as many **custom services** as you like. Hide a tab without deleting it, or restore the default services.
 - Name, address, **color** and **icon** of each service: official icon (with a search through the 3,000+ icons of Dashboard Icons), [SF Symbol](https://developer.apple.com/sf-symbols/) or an image from your Mac.
-- **Clear cookies and data** of one service (signs you out of it only).
-- Appearance: automatic, light or dark.
+- **Clear cookies and data** of one service (signs you out of it only; the saved login is kept).
+- **Appearance**: system, light or dark.
 - **Language**: system, English or French, applied right away.
 - **Shortcuts** of the quick switcher and the Map: any letter with ⌘ or ⌃, or none.
 
@@ -118,6 +119,7 @@ Any web interface reachable from your Mac works: local network, VPN (Headscale/T
 | ⌘1 … ⌘9 | Go to tab 1 … 9 |
 | ⌃⇥ / ⌃⇧⇥ | Switch between recent services |
 | ⇧⌘W | Close the side-by-side view |
+| ⌘W / ⌘M | Close the window (pages stay open) / minimize it |
 | ⌘R / ⇧⌘R | Reload / reload without cache |
 | ⇧⌘H | Back to the service's home page |
 | ⌥⌘L | Fill login |
@@ -168,6 +170,17 @@ LabPanel checks for a new version once a day and offers to install it, with its 
 Coming from 0.2.x: your current version offers 0.3.0 like any other update, and your services, sign-ins, saved logins and general settings are carried over.
 
 ## 📝 Changelog
+
+### 0.3.3
+- **Automatic sign-in** now only fills when signing in, for every service: a password asked for in their settings (for example the account of a Home Assistant integration) is left alone.
+- **System** replaces “Automatic” for appearance and language, as in the other apps.
+- New **Window** menu: ⌘W closes the window, including pop-ups like the Proxmox console, and ⌘M minimizes it.
+- Saving a first login turns on **Fill**, and a change of mode applies without reloading the page.
+- Deleting a saved login asks for confirmation.
+- Error messages also show in Settings, go away after a few seconds and are translated.
+- Deleting a service or restoring the default services works even if the keychain denies access.
+- An update that was found stays available if the next check fails.
+- Settings are saved more safely, a tab can no longer end up without a name, and links to a document created by the page open in a window.
 
 ### 0.3.2
 - **Page zoom** now moves in 5% steps instead of 10%.

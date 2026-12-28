@@ -71,6 +71,14 @@ export default function App() {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [bar, setBar] = useState<BarMode>("icons");
+  const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Message dans la barre du haut, retiré après quelques secondes. */
+  const notify = (text: string, seconds: number) => {
+    clearTimeout(noticeTimer.current);
+    setNotice(text);
+    noticeTimer.current = setTimeout(() => setNotice(""), seconds * 1000);
+  };
+  const report = (error: unknown) => notify(String(error), 8);
   /** Service survolé dans le dock : la barre du haut le nomme. */
   const [hovered, setHovered] = useState<string | null>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -182,8 +190,6 @@ export default function App() {
     invoke("reorder", { ids }).catch(report);
   }
 
-  const report = (error: unknown) => setNotice(String(error));
-
   /** La page sera recréée : son état et sa miniature ne valent plus. */
   function discard(id: string) {
     const without = <T,>(old: Record<string, T>) => Object.fromEntries(Object.entries(old).filter(([key]) => key !== id));
@@ -215,6 +221,9 @@ export default function App() {
     invoke<{ services: Service[]; id: string }>("add_service", { kind }).then((added) => {
       setAll(added.services);
       return added.id;
+    }).catch((error) => {
+      report(error);
+      return null;
     });
 
   function removeService(id: string) {
@@ -376,9 +385,10 @@ export default function App() {
       }),
       listen<PageState>("page", (e) => setPages((old) => ({ ...old, [e.payload.id]: e.payload }))),
       listen<boolean>("download", (e) => {
-        setNotice(e.payload ? t("Téléchargement terminé") : t("Le téléchargement a échoué"));
-        setTimeout(() => setNotice(""), 4000);
+        notify(e.payload ? t("Téléchargement terminé") : t("Le téléchargement a échoué"), 4);
       }),
+      // L'action est faite, mais une partie a échoué (refus du trousseau).
+      listen<string>("problem", (e) => report(e.payload)),
     ];
     return () => unlisten.forEach((promise) => promise.then((stop) => stop()));
   }, []);
@@ -548,7 +558,7 @@ export default function App() {
           onAvailability={(on) => { setAvailability(on); choose("availability", on ? "on" : "off"); }}
           request={overlay} version={version} updates={updates} checksUpdates={checksUpdates}
           onChecksUpdates={(on) => { setChecksUpdates(on); choose("updates", on ? "on" : "off"); }}
-          onClose={() => setOverlay(null)} />
+          notice={notice} onClose={() => setOverlay(null)} />
       )}
     </>
   );

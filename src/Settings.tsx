@@ -33,7 +33,8 @@ interface Props {
   onPlanShortcut: (value: string) => void;
   onDockDelay: (delay: string) => void;
   onUpdate: (id: string, patch: Partial<Service>) => void;
-  onAdd: (kind: string) => Promise<string>;
+  /** `null` : l'ajout a échoué. */
+  onAdd: (kind: string) => Promise<string | null>;
   onRemove: (id: string) => void;
   onForget: (id: string) => void;
   onReset: () => void;
@@ -46,6 +47,8 @@ interface Props {
   updates: Updates;
   checksUpdates: boolean;
   onChecksUpdates: (on: boolean) => void;
+  /** Message en cours (erreur d'enregistrement…) : l'écran couvre la barre du haut, il le montre donc lui-même. */
+  notice: string;
   onClose: () => void;
 }
 
@@ -91,6 +94,7 @@ export function Settings(props: Props) {
         <Segmented value={tab} onChange={setTab}
           options={[["services", "Services"], ["general", t("Général")], ["updates", t("Mises à jour")]]} />
         <span className="spacer" data-tauri-drag-region />
+        {props.notice && <span className="notice">{props.notice}</span>}
         <button className="tab" onClick={close}>{t("Terminé")}</button>
       </header>
 
@@ -112,7 +116,7 @@ export function Settings(props: Props) {
               <div className="chips choices">
                 {kinds.map((kind) => (
                   <button key={kind.id} className="tab"
-                    onClick={() => { setAdding(false); props.onAdd(kind.id).then(setEditing); }}>
+                    onClick={() => { setAdding(false); props.onAdd(kind.id).then((id) => id && setEditing(id)); }}>
                     {kind.id === "custom" ? t("Service personnalisé") : kind.name}
                   </button>
                 ))}
@@ -136,14 +140,14 @@ function General({ onReset, unload, onUnload, language, onLanguage, bar, appeara
         footer={t("Les pages qui le permettent (Home Assistant, AdGuard, Zigbee2MQTT…) suivent aussi le mode clair ou sombre.")}>
         <Line label={t("Thème")}>
           <Segmented value={appearance} onChange={onAppearance}
-            options={[["system", t("Automatique")], ["light", t("Clair")], ["dark", t("Sombre")]]} />
+            options={[["system", t("Système")], ["light", t("Clair")], ["dark", t("Sombre")]]} />
         </Line>
       </Section>
       <Section title={t("Langue")}
-        footer={t("Automatique suit la langue du Mac. Les boîtes de dialogue de macOS suivent ce choix au prochain lancement.")}>
+        footer={t("Système suit la langue du Mac. Les boîtes de dialogue de macOS suivent ce choix au prochain lancement.")}>
         <Line label={t("Langue de l'interface")}>
           <Segmented value={language} onChange={onLanguage}
-            options={[["system", t("Automatique")], ["fr", "Français"], ["en", "English"]]} />
+            options={[["system", t("Système")], ["fr", "Français"], ["en", "English"]]} />
         </Line>
       </Section>
       <Section title={t("Navigation")}
@@ -247,7 +251,12 @@ function Editor({ service, kind, status, onUpdate, onRemove, onForget }: Props &
   }, [address]);
 
   const apply = () => valid && update({ address: address.trim() });
-  const saveName = () => name !== service.name && update({ name });
+  /** Un onglet garde toujours un nom : un champ vidé reprend l'ancien. */
+  const saveName = () => {
+    const clean = name.trim() || service.name;
+    setName(clean);
+    if (clean !== service.name) update({ name: clean });
+  };
   const state = status[id];
 
   return (
@@ -298,7 +307,7 @@ function Editor({ service, kind, status, onUpdate, onRemove, onForget }: Props &
           <div className="row">
             {t("Zoom de la page")}
             <span className="spacer" />
-            <span className="value">{Math.round(service.zoom * 100)} %</span>
+            <span className="value">{t("{percent} %", { percent: Math.round(service.zoom * 100) })}</span>
             <button className="tab" aria-label={t("Réduire")} disabled={service.zoom <= 0.5}
               onClick={() => update({ zoom: nextZoom(service.zoom, -1) })}>−</button>
             <button className="tab" aria-label={t("Agrandir")} disabled={service.zoom >= 2}
@@ -306,7 +315,7 @@ function Editor({ service, kind, status, onUpdate, onRemove, onForget }: Props &
           </div>
           <div>
             <Confirm label={t("Effacer les cookies et les données…")} confirm={t("Effacer")}
-              warning={t("Tu seras déconnecté de ce service, aussi dans LabPanel 0.2.3.")} onConfirm={() => onForget(id)} />
+              warning={t("Tu seras déconnecté de ce service, aussi dans LabPanel 0.2.3. L'identifiant enregistré est gardé.")} onConfirm={() => onForget(id)} />
           </div>
         </Section>
       </div>
@@ -424,6 +433,8 @@ function Autofill({ service, update }: { service: Service; update: (patch: Parti
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
+  /** « Supprimer » demande d'abord confirmation. */
+  const [removing, setRemoving] = useState(false);
   const canSave = stored === null ? !!password : username !== stored || !!password;
 
   useEffect(() => {
@@ -440,12 +451,16 @@ function Autofill({ service, update }: { service: Service; update: (patch: Parti
         setStored(username.trim());
         setUsername(username.trim());
         setPassword("");
+        // Un premier identifiant sert à être rempli : sans cela, le mode resterait sur « Désactivé »
+        // (réglage d'origine, ou remis par une suppression) et rien ne se passerait.
+        if (stored === null && service.autoLogin === "off") update({ autoLogin: "fill" });
         setMessage({ text: t("Enregistré dans le trousseau") });
       })
       .catch((error) => setMessage({ text: String(error), bad: true }));
   }
 
   function remove() {
+    setRemoving(false);
     invoke("credential_delete", { id })
       .then(() => {
         setStored(null);
@@ -476,14 +491,25 @@ function Autofill({ service, update }: { service: Service; update: (patch: Parti
           onChange={(e) => { setPassword(e.target.value); setMessage(null); }}
           onKeyDown={(e) => e.key === "Enter" && save()} />
       </label>
-      <div className="row">
-        <span className={message?.bad ? "note bad" : "note"}>
-          {message?.text ?? (stored !== null ? t("Rangé dans le trousseau") : "")}
-        </span>
-        <span className="spacer" />
-        {stored !== null && <button className="tab" onClick={remove}>{t("Supprimer")}</button>}
-        <button className="tab active" disabled={!canSave} onClick={save}>{t("Enregistrer")}</button>
-      </div>
+      {removing ? (
+        <div className="confirm">
+          <p className="note">{t("L'identifiant est effacé du trousseau et la connexion automatique de ce service est désactivée.")}</p>
+          <div className="row">
+            <span className="spacer" />
+            <button className="tab" onClick={() => setRemoving(false)}>{t("Annuler")}</button>
+            <button className="tab danger" onClick={remove}>{t("Supprimer")}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          <span className={message?.bad ? "note bad" : "note"}>
+            {message?.text ?? (stored !== null ? t("Rangé dans le trousseau") : "")}
+          </span>
+          <span className="spacer" />
+          {stored !== null && <button className="tab danger" onClick={() => setRemoving(true)}>{t("Supprimer…")}</button>}
+          <button className="tab active" disabled={!canSave} onClick={save}>{t("Enregistrer")}</button>
+        </div>
+      )}
     </Section>
   );
 }

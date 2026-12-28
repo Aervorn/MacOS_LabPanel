@@ -80,6 +80,7 @@ Les consoles de Proxmox, DSM et UniFi arrivent avec un certificat auto-signé. L
 Pour les services qui te déconnectent souvent (Proxmox…), LabPanel peut remplir le formulaire de connexion avec un identifiant et un mot de passe rangés dans le **trousseau de ton Mac**, et le valider si tu veux. Il gère les formulaires construits après le chargement (Proxmox), les connexions en deux étapes (DSM) et les formulaires dans le shadow DOM (Home Assistant).
 
 - Le script de remplissage tourne dans un monde JavaScript isolé, invisible pour la page, et l'app ne donne l'identifiant qu'aux pages de l'hôte du service.
+- LabPanel ne remplit tout seul qu'à la connexion : un mot de passe demandé dans les réglages d'un service (une intégration de Home Assistant, un registre dans Dockhand…) n'est pas touché.
 - Si la connexion échoue, le formulaire n'est pas revalidé avant deux minutes : un mauvais mot de passe ne peut pas bloquer ton compte.
 - **Remplir l'identifiant** (⌥⌘L, ou clic droit sur un onglet) remplit la page affichée à tout moment.
 - Le mot de passe n'est lu dans le trousseau que lorsqu'un formulaire de connexion apparaît. Avec un build de développement (compilé sur ton Mac), macOS redemande l'accès au trousseau après chaque compilation, parce que la signature change : clique sur **Toujours autoriser**.
@@ -92,8 +93,8 @@ Chaque minute (toutes les 15 secondes pour un service en panne, et quand tu revi
 
 - Les neuf services de départ, et autant de **services personnalisés** que tu veux. Masque un onglet sans le supprimer, ou rétablis les services par défaut.
 - Nom, adresse, **couleur** et **icône** de chaque service : icône officielle (avec une recherche parmi les 3 000+ icônes de Dashboard Icons), [SF Symbol](https://developer.apple.com/sf-symbols/) ou image de ton Mac.
-- **Effacer les cookies et les données** d'un service (te déconnecte de celui-ci seulement).
-- Apparence : automatique, claire ou sombre.
+- **Effacer les cookies et les données** d'un service (te déconnecte de celui-ci seulement ; l'identifiant enregistré est gardé).
+- **Apparence** : celle du système, claire ou sombre.
 - **Langue** : celle du système, français ou anglais, appliquée tout de suite.
 - **Raccourcis** du sélecteur rapide et du Plan : n'importe quelle lettre avec ⌘ ou ⌃, ou aucun.
 
@@ -118,6 +119,7 @@ Toute interface web joignable depuis ton Mac convient : réseau local, VPN (Head
 | ⌘1 … ⌘9 | Aller à l'onglet 1 … 9 |
 | ⌃⇥ / ⌃⇧⇥ | Basculer entre les services récents |
 | ⇧⌘W | Fermer la vue côte à côte |
+| ⌘W / ⌘M | Fermer la fenêtre (les pages restent ouvertes) / la placer dans le Dock |
 | ⌘R / ⇧⌘R | Recharger / recharger sans le cache |
 | ⇧⌘H | Revenir à l'accueil du service |
 | ⌥⌘L | Remplir l'identifiant |
@@ -168,6 +170,17 @@ LabPanel cherche une nouvelle version une fois par jour et propose de l'installe
 Depuis une 0.2.x : ta version actuelle propose la 0.3.0 comme n'importe quelle mise à jour, et tes services, connexions, identifiants enregistrés et réglages généraux sont repris.
 
 ## 📝 Historique
+
+### 0.3.3
+- La **connexion automatique** ne remplit plus qu'à la connexion, pour tous les services : un mot de passe demandé dans leurs réglages (par exemple le compte d'une intégration dans Home Assistant) n'est plus touché.
+- **Système** remplace « Automatique » pour l'apparence et la langue, comme dans les autres apps.
+- Nouveau menu **Fenêtre** : ⌘W ferme la fenêtre, y compris les fenêtres surgissantes comme la console de Proxmox, et ⌘M la place dans le Dock.
+- Enregistrer un premier identifiant active le mode **Remplir**, et un changement de mode s'applique sans recharger la page.
+- Supprimer un identifiant enregistré demande confirmation.
+- Les messages d'erreur s'affichent aussi dans les Réglages, disparaissent après quelques secondes et sont traduits.
+- Supprimer un service ou rétablir les services par défaut fonctionne même si le trousseau refuse l'accès.
+- Une mise à jour trouvée reste proposée si la recherche suivante échoue.
+- Les réglages sont enregistrés de façon plus sûre, un onglet ne peut plus se retrouver sans nom, et les liens vers un document créé par la page s'ouvrent dans une fenêtre.
 
 ### 0.3.2
 - Le **zoom de la page** avance désormais par pas de 5 % au lieu de 10 %.

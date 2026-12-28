@@ -423,6 +423,19 @@ pub fn unique_destination(folder: &Path, suggested: &str) -> PathBuf {
         .expect("suite infinie")
 }
 
+/// Écrit `data` à côté puis remplace `path` d'un coup : une coupure en pleine écriture laisse l'ancien
+/// fichier intact. Crée le dossier au besoin.
+pub fn write_atomically(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".tmp");
+    let draft = path.with_file_name(name);
+    std::fs::write(&draft, data)?;
+    std::fs::rename(&draft, path)
+}
+
 /// Range les services cités dans `order` aux places qu'ils occupent ; les autres ne bougent pas.
 pub fn apply_order(services: &mut [StoredService], order: &[String]) {
     let rank = |s: &StoredService| order.iter().position(|id| *id == s.id);
@@ -559,6 +572,17 @@ mod tests {
         std::fs::write(dir.join("a.zip"), b"x").unwrap();
         assert_eq!(unique_destination(&dir, "a.zip"), dir.join("a 2.zip"));
         assert_eq!(unique_destination(&dir, "../b.zip"), dir.join("b.zip"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn remplace_un_fichier_d_un_coup() {
+        let dir = std::env::temp_dir().join(format!("labpanel-write-{}", std::process::id()));
+        let file = dir.join("neuf").join("services.json");
+        write_atomically(&file, b"un").unwrap();
+        write_atomically(&file, b"deux").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"deux");
+        assert_eq!(std::fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

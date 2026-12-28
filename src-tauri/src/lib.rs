@@ -7,7 +7,8 @@ mod web;
 
 use labpanel_core::{
     apply_order, availability_from_curl, default_services, is_memory_low, is_valid_shortcut, needs_new_page,
-    normalize_url, parse_services, swift_choices, tr, Availability, IconSource, Kind, Service, StoredService, KINDS,
+    normalize_url, parse_services, swift_choices, tr, write_atomically, Availability, IconSource, Kind, Service,
+    StoredService, KINDS,
 };
 use std::path::PathBuf;
 use std::process::Command;
@@ -36,11 +37,9 @@ fn config_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
 }
 
 fn save(app: &AppHandle, name: &str, data: &[u8]) -> Result<(), String> {
-    let path = config_file(app, name).ok_or("dossier de réglages introuvable")?;
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(path, data).map_err(|e| e.to_string())
+    let path = config_file(app, name).ok_or_else(|| tr("Dossier des réglages introuvable."))?;
+    write_atomically(&path, data)
+        .map_err(|e| tr("Enregistrement impossible : {error}").replace("{error}", &e.to_string()))
 }
 
 /// Un réglage simple : le contenu du fichier `name` s'il fait partie des choix, sinon le premier.
@@ -68,13 +67,13 @@ fn set_shortcut(app: AppHandle, target: String, value: String) -> Result<(), Str
     let (this, other) = match target.as_str() {
         "switcher" => (SWITCHER, PLAN),
         "plan" => (PLAN, SWITCHER),
-        _ => return Err("raccourci inconnu".into()),
+        _ => return Err(tr("Réglage inconnu.")),
     };
     if !is_valid_shortcut(&value) {
-        return Err("raccourci non valable".into());
+        return Err(tr("Raccourci non valable."));
     }
     if value != "none" && value == shortcut(&app, other) {
-        return Err("raccourci déjà pris".into());
+        return Err(tr("Raccourci déjà pris."));
     }
     save(&app, this.0, value.as_bytes())?;
     refresh_menu(&app)
@@ -94,7 +93,7 @@ fn open_link(link: String) -> Result<(), String> {
     let url = match link.as_str() {
         "github" => "https://github.com/Aervorn/MacOS_LabPanel",
         "dashboard" => "https://dashboardicons.com",
-        _ => return Err("lien inconnu".into()),
+        _ => return Err(tr("Lien inconnu.")),
     };
     Command::new("/usr/bin/open")
         .arg(url)
@@ -261,7 +260,7 @@ fn set_choice(app: AppHandle, name: String, value: String) -> Result<(), String>
     ]
     .contains(&name.as_str())
     {
-        return Err("réglage inconnu".into());
+        return Err(tr("Réglage inconnu."));
     }
     save(&app, &name, value.as_bytes())?;
     apply_appearance(&app);
@@ -285,7 +284,7 @@ fn save_service(app: AppHandle, mut service: StoredService) -> Result<Vec<Servic
         let slot = services
             .iter_mut()
             .find(|s| s.id == service.id)
-            .ok_or("service inconnu")?;
+            .ok_or_else(|| tr("Service introuvable."))?;
         let old = Service::from(slot.clone());
         if slot.icon != service.icon {
             remove_custom_icon(&app, &slot.icon);
@@ -349,10 +348,11 @@ fn reset_services(app: AppHandle) -> Result<Vec<Service>, String> {
         }
     }
     let services = changed(&app)?;
-    match failure {
-        Some(error) => Err(error),
-        None => Ok(services),
+    // Les services sont déjà remplacés : l'interface doit recevoir la nouvelle liste malgré l'échec.
+    if let Some(error) = failure {
+        let _ = app.emit("problem", error);
     }
+    Ok(services)
 }
 
 /// Supprime le service, ses cookies et son identifiant.
@@ -361,13 +361,21 @@ fn remove_service(app: AppHandle, id: String) -> Result<Vec<Service>, String> {
     let removed = {
         let state = app.state::<Services>();
         let mut services = state.0.lock().unwrap();
-        let index = services.iter().position(|s| s.id == id).ok_or("service inconnu")?;
+        let index = services
+            .iter()
+            .position(|s| s.id == id)
+            .ok_or_else(|| tr("Service introuvable."))?;
         services.remove(index)
     };
     remove_custom_icon(&app, &removed.icon);
     web::forget(&id);
-    web::keychain::delete(&id)?;
-    changed(&app)
+    let forgotten = web::keychain::delete(&id);
+    let services = changed(&app)?;
+    // Comme ci-dessus : le service est retiré même si le trousseau refuse.
+    if let Err(error) = forgotten {
+        let _ = app.emit("problem", error);
+    }
+    Ok(services)
 }
 
 #[tauri::command]
@@ -387,7 +395,12 @@ fn credential_username(id: String) -> Option<String> {
 
 #[tauri::command]
 fn credential_save(app: AppHandle, id: String, username: String, password: Option<String>) -> Result<(), String> {
-    let name = app.state::<Services>().find(&id).ok_or("service inconnu")?.config.name;
+    let name = app
+        .state::<Services>()
+        .find(&id)
+        .ok_or_else(|| tr("Service introuvable."))?
+        .config
+        .name;
     web::keychain::save(&id, username.trim(), password.as_deref(), &name)?;
     web::credentials_changed(&id);
     Ok(())
@@ -417,7 +430,7 @@ fn file_icon(app: AppHandle, name: String) -> Option<String> {
 
 #[tauri::command]
 fn choose_icon(app: AppHandle) -> Result<Option<String>, String> {
-    web::images::choose(&custom_icons(&app).ok_or("dossier de l'app introuvable")?)
+    web::images::choose(&custom_icons(&app).ok_or_else(|| tr("Dossier des réglages introuvable."))?)
 }
 
 #[tauri::command]
@@ -447,7 +460,9 @@ fn overflow_menu(app: AppHandle, services: State<Services>, ids: Vec<String>) ->
             .map_err(|e| e.to_string())?;
         menu.append(&item).map_err(|e| e.to_string())?;
     }
-    let window = app.get_webview_window("main").ok_or("fenêtre absente")?;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| tr("Fenêtre introuvable."))?;
     window.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
@@ -462,7 +477,7 @@ fn tab_menu(
     current: Option<String>,
     side: Option<String>,
 ) -> Result<(), String> {
-    let service = services.find(&id).ok_or("service inconnu")?;
+    let service = services.find(&id).ok_or_else(|| tr("Service introuvable."))?;
     let is_current = current.as_deref() == Some(id.as_str());
     let is_side = side.as_deref() == Some(id.as_str());
     let item = |action: &str, label: &str, enabled: bool| {
@@ -498,7 +513,9 @@ fn tab_menu(
             .build()
     })()
     .map_err(|e| e.to_string())?;
-    let window = app.get_webview_window("main").ok_or("fenêtre absente")?;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| tr("Fenêtre introuvable."))?;
     window.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
@@ -666,8 +683,13 @@ fn build_menu(app: &AppHandle, services: &[Service]) -> tauri::Result<Menu<tauri
         menu = menu.item(&entry);
     }
     let services_menu = menu.build()?;
+    // ⌘W ferme aussi les fenêtres surgissantes (console noVNC…).
+    let window = SubmenuBuilder::new(app, &tr("Fenêtre"))
+        .minimize_with_text(tr("Placer dans le Dock"))
+        .close_window_with_text(tr("Fermer|menu"))
+        .build()?;
 
-    Menu::with_items(app, &[&app_menu, &edit, &view, &services_menu])
+    Menu::with_items(app, &[&app_menu, &edit, &view, &services_menu, &window])
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

@@ -2,7 +2,7 @@
 
 use super::{dialogs, png_data_url};
 use base64::Engine;
-use labpanel_core::tr;
+use labpanel_core::{tr, write_atomically};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, MainThreadMarker};
@@ -45,8 +45,8 @@ pub fn choose(folder: &Path) -> Result<Option<String>, String> {
     let image = NSImage::initWithContentsOfURL(NSImage::alloc(), &url).ok_or_else(unreadable)?;
     let png = square_png(&image).ok_or_else(unreadable)?;
     let name = format!("{}.png", NSUUID::UUID().UUIDString());
-    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    std::fs::write(folder.join(&name), png).map_err(|e| e.to_string())?;
+    write_atomically(&folder.join(&name), &png)
+        .map_err(|e| tr("Enregistrement impossible : {error}").replace("{error}", &e.to_string()))?;
     Ok(Some(name))
 }
 

@@ -11,7 +11,7 @@ pub mod language;
 use base64::Engine;
 use block2::RcBlock;
 use delegate::Delegate;
-use labpanel_core::{should_unload, Service};
+use labpanel_core::{should_unload, tr, Service};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
@@ -83,7 +83,9 @@ fn with_session<T>(id: &str, f: impl FnOnce(&Session) -> T) -> Option<T> {
 }
 
 fn ns_window(app: &AppHandle) -> Result<&'static NSWindow, String> {
-    let window = app.get_webview_window("main").ok_or("fenêtre absente")?;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| tr("Fenêtre introuvable."))?;
     let pointer = window.ns_window().map_err(|e| e.to_string())?;
     // La fenêtre principale vit aussi longtemps que l'app.
     Ok(unsafe { &*(pointer as *const NSWindow) })
@@ -107,7 +109,9 @@ pub fn update_dock(
     delay: f64,
     current: Option<&str>,
 ) -> Result<(), String> {
-    let content = ns_window(app)?.contentView().ok_or("contenu absent")?;
+    let content = ns_window(app)?
+        .contentView()
+        .ok_or_else(|| tr("Fenêtre introuvable."))?;
     dock::update(app, &content, items, auto_hides, delay, current);
     Ok(())
 }
@@ -116,7 +120,7 @@ pub fn update_dock(
 pub fn layout(app: &AppHandle, services: &[Service], panes: &[Pane], keep: Vec<String>) -> Result<(), String> {
     let mtm = main_thread();
     let window = ns_window(app)?;
-    let content = window.contentView().ok_or("contenu absent")?;
+    let content = window.contentView().ok_or_else(|| tr("Fenêtre introuvable."))?;
     let height = content.bounds().size.height;
     let flipped = content.isFlipped();
 
@@ -186,7 +190,7 @@ pub fn layout(app: &AppHandle, services: &[Service], panes: &[Pane], keep: Vec<S
 
 fn create(app: &AppHandle, service: &Service, frame: NSRect, mtm: MainThreadMarker) -> Result<Session, String> {
     if service.url.is_none() {
-        return Err("service sans adresse".into());
+        return Err(tr("Ce service n'a pas d'adresse."));
     }
     let delegate = Delegate::new(app.clone(), service.clone(), mtm);
 
@@ -194,7 +198,7 @@ fn create(app: &AppHandle, service: &Service, frame: NSRect, mtm: MainThreadMark
     unsafe {
         // Un stockage par service, au même identifiant que la version Swift : les connexions suivent.
         let uuid = NSUUID::initWithUUIDString(NSUUID::alloc(), &NSString::from_str(&service.id))
-            .ok_or("identifiant de service invalide")?;
+            .ok_or_else(|| tr("Service introuvable."))?;
         configuration.setWebsiteDataStore(&WKWebsiteDataStore::dataStoreForIdentifier(&uuid, mtm));
         configuration.setApplicationNameForUserAgent(Some(&NSString::from_str("Version/26.0 Safari/605.1.15")));
         configuration.preferences().setElementFullscreenEnabled(true);
@@ -269,6 +273,20 @@ fn load(view: &WKWebView, url: &str) {
     }
 }
 
+/// Appelle une fonction du script de connexion automatique, dans son monde isolé.
+fn call_autofill(view: &WKWebView, call: &str, mtm: MainThreadMarker) {
+    let script = format!("window.__labpanelAutofill && window.__labpanelAutofill.{call}; true");
+    unsafe {
+        let world = WKContentWorld::worldWithName(&NSString::from_str(AUTOFILL_WORLD), mtm);
+        view.evaluateJavaScript_inFrame_inContentWorld_completionHandler(
+            &NSString::from_str(&script),
+            None,
+            &world,
+            None,
+        );
+    }
+}
+
 pub fn action(id: &str, action: &str) {
     let mtm = main_thread();
     let Some((view, delegate)) = with_session(id, |s| (s.view.clone(), s.delegate.clone())) else {
@@ -293,15 +311,7 @@ pub fn action(id: &str, action: &str) {
             "forward" => {
                 view.goForward();
             }
-            "fill" => {
-                let world = WKContentWorld::worldWithName(&NSString::from_str(AUTOFILL_WORLD), mtm);
-                view.evaluateJavaScript_inFrame_inContentWorld_completionHandler(
-                    &NSString::from_str("window.__labpanelAutofill && window.__labpanelAutofill.run(true); true"),
-                    None,
-                    &world,
-                    None,
-                );
-            }
+            "fill" => call_autofill(&view, "run(true)", mtm),
             _ => {}
         }
     }
@@ -407,13 +417,18 @@ pub fn unload_inactive(app: &AppHandle, delay_minutes: u64, urgent: bool, exempt
 pub fn update(service: &Service) {
     if let Some((view, delegate)) = with_session(&service.id, |s| (s.view.clone(), s.delegate.clone())) {
         unsafe { view.setPageZoom(service.zoom) };
-        delegate.update(service.clone());
+        let mode = delegate.update(service.clone());
+        // Un nouveau mode vaut tout de suite pour la page ouverte.
+        if mode != service.auto_login {
+            call_autofill(&view, "start()", main_thread());
+        }
     }
 }
 
 pub fn credentials_changed(id: &str) {
-    if let Some(delegate) = with_session(id, |s| s.delegate.clone()) {
+    if let Some((view, delegate)) = with_session(id, |s| (s.view.clone(), s.delegate.clone())) {
         delegate.forget_credential();
+        call_autofill(&view, "start()", main_thread());
     }
 }
 

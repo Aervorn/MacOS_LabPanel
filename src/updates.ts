@@ -35,7 +35,9 @@ export function useUpdates(automatic: boolean, development: boolean) {
   async function check(quiet = false) {
     if (busy.current) return;
     busy.current = true;
-    setState((old) => ({ ...old, status: "checking" }));
+    // Une mise à jour déjà trouvée reste proposée pendant (et après) une recherche automatique.
+    const keeps = (old: UpdateState) => quiet && old.status === "available";
+    setState((old) => (keeps(old) ? old : { ...old, status: "checking" }));
     try {
       const found = await invoke<{ version: string; notes: string | null } | null>("update_check");
       const lastCheck = Date.now();
@@ -48,7 +50,7 @@ export function useUpdates(automatic: boolean, development: boolean) {
         ? { status: "available", version: found.version, notes: found.notes, progress: null, lastCheck }
         : { status: "upToDate", progress: null, lastCheck });
     } catch (error) {
-      setState((old) => (quiet ? { ...old, status: "idle" } : { ...old, status: "error", error: String(error) }));
+      setState((old) => (keeps(old) ? old : quiet ? { ...old, status: "idle" } : { ...old, status: "error", error: String(error) }));
     } finally {
       busy.current = false;
     }

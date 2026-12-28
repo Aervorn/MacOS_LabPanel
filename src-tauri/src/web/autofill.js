@@ -1,4 +1,6 @@
-// Copie à l'identique du script de swift/LabPanel/Services/Autofill.swift (version Swift 0.2.3).
+// Repris de swift/LabPanel/Services/Autofill.swift (0.2.3). Depuis la 0.3.3, on ne remplit tout seul qu'à la
+// connexion : un formulaire présent à l'arrivée sur la page, une adresse de connexion, ou une vraie fenêtre de
+// connexion. Un formulaire apparu après un clic (réglages, intégration, registre…) n'est pas touché.
 (() => {
   if (window.__labpanelAutofill) return;
   const channel = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.labpanelAutofill;
@@ -6,6 +8,9 @@
 
   const USER_HINT = /user|login|account|e-?mail|identifi|utilisateur|nom/i;
   const SUBMIT_TEXT = /^(log ?in|sign ?in|se connecter|connexion|connect|next|suivant|continuer|continue)$/i;
+  // Plus strict que SUBMIT_TEXT : ni « Suivant » ni « Connect », que des formulaires de réglages emploient.
+  const LOGIN_TEXT = /^(log ?in|sign ?in|se connecter|connexion|s['’]identifier|anmelden|einloggen|iniciar sesión|accedi|inloggen)$/i;
+  const WINDOWS = 'dialog, [role=dialog], [role=alertdialog], .x-window, .modal';
   const TEXT_TYPES = new Set(['', 'text', 'email', 'tel']);
   const SEARCH_HINT = /search|recherche|cherch|filter|filtre|query|find/i;
   const LOGIN_PATH = /(^|[\/#?_.-])(log-?in|sign-?in|signin|connexion|authenticate)([\/#?_.-]|$)/i;
@@ -54,8 +59,29 @@
     return scope.contains ? scope.contains(el) : el.getRootNode() === scope;
   }
 
+  // `ha-authorize` : la page de connexion de Home Assistant, dont l'adresse (/auth/authorize) ne dit rien.
   function onLoginPath() {
-    return LOGIN_PATH.test(location.pathname + location.hash);
+    return LOGIN_PATH.test(location.pathname + location.hash) || !!document.querySelector('ha-authorize');
+  }
+
+  // L'app Home Assistant, ou un module affiché dedans : elle se connecte sur une page à part, donc jamais ici.
+  function inHomeAssistant() {
+    try {
+      return !!(document.querySelector('home-assistant') || window.top.document.querySelector('home-assistant'));
+    } catch (error) {
+      return false; // Page d'un autre site autour de celle-ci.
+    }
+  }
+
+  function labelOf(button) {
+    return ((button.innerText || button.textContent || button.value || '') + '').trim();
+  }
+
+  // Une fenêtre de connexion qui revient quand la session expire (Proxmox) : un identifiant, un mot de passe
+  // et un bouton « Login », dans le même bloc.
+  function looksLikeLogin(user, password, scope, buttons) {
+    const zone = password.closest(WINDOWS) || scope;
+    return !!user && buttons.some((b) => inScope(b, zone) && LOGIN_TEXT.test(labelOf(b)));
   }
 
   function findFields(strict) {
@@ -82,6 +108,9 @@
         if (el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING) user = el;
       }
       if (!user) user = scopedTexts.find((el) => USER_HINT.test(describe(el))) || null;
+      // Pas à l'arrivée sur la page : le mot de passe demandé est sans doute celui d'autre chose.
+      if (strict && Date.now() > passwordExpected && !onLoginPath()
+        && !looksLikeLogin(user, password, scope, visibleButtons)) return null;
       return { user, password, buttons: visibleButtons };
     }
     // Identifiant seul (première étape de DSM 7) : jamais une fois connecté, sauf sur une page de connexion.
@@ -119,7 +148,7 @@
       form.requestSubmit(formButton && isUsable(formButton) ? formButton : undefined);
       return;
     }
-    const button = fields.buttons.find((b) => SUBMIT_TEXT.test(((b.innerText || b.textContent || b.value || '') + '').trim()));
+    const button = fields.buttons.find((b) => SUBMIT_TEXT.test(labelOf(b)));
     if (button) { button.click(); return; }
     pressEnter(field);
   }
@@ -130,9 +159,17 @@
   let signedIn = false;
   let sawLogin = false;
   let pending = null;
+  // La page a reçu un clic ou une frappe : un formulaire qui apparaît ensuite a pu être ouvert par l'utilisateur.
+  let touched = false;
+  for (const type of ['pointerdown', 'keydown']) {
+    window.addEventListener(type, (event) => { if (event.isTrusted) touched = true; }, true);
+  }
+  // Connexion en deux étapes (DSM) : jusqu'à quand attendre le mot de passe après l'identifiant.
+  let passwordExpected = 0;
 
   function checkSignedIn() {
     if (pending && (!pending.isConnected || !isUsable(pending))) {
+      if (pending.type !== 'password') passwordExpected = Date.now() + 60000;
       pending = null;
       signedIn = true;
     }
@@ -140,8 +177,11 @@
 
   async function run(force) {
     if (busy) return;
-    if (!force) checkSignedIn();
-    const fields = findFields(!force && signedIn);
+    if (!force) {
+      if (inHomeAssistant()) return;
+      checkSignedIn();
+    }
+    const fields = findFields(!force && (signedIn || touched));
     if (!fields) return;
     sawLogin = true;
     const target = fields.password || fields.user;
@@ -151,7 +191,10 @@
       const reply = await channel.postMessage({ kind: 'credentials', force: !!force, step: fields.password ? 'password' : 'username' });
       if (!reply) return;
       if (fields.user && reply.username && (force || !fields.user.value)) setValue(fields.user, reply.username);
-      if (fields.password) setValue(fields.password, reply.password);
+      if (fields.password) {
+        setValue(fields.password, reply.password);
+        passwordExpected = 0;
+      }
       filled.add(target);
       pending = target;
       if (reply.submit) setTimeout(() => submit(fields), 300);
@@ -162,10 +205,19 @@
     }
   }
 
-  window.__labpanelAutofill = { run };
+  let watching = false;
 
-  channel.postMessage({ kind: 'config' }).then((config) => {
+  // Au chargement, puis quand l'app annonce un changement (mode, identifiant) : pas besoin de recharger la page.
+  async function start() {
+    let config = null;
+    try {
+      config = await channel.postMessage({ kind: 'config' });
+    } catch (error) {
+      return;
+    }
     if (!config || !config.enabled) return;
+    if (watching) { run(false); return; }
+    watching = true;
     let timer = null;
     const schedule = () => {
       if (timer) return;
@@ -188,5 +240,8 @@
     }, 1500);
     window.addEventListener('focus', schedule);
     document.addEventListener('visibilitychange', schedule);
-  }).catch(() => {});
+  }
+
+  window.__labpanelAutofill = { run, start };
+  start();
 })();
