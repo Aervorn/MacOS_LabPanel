@@ -1,11 +1,13 @@
+import { useUpdater } from "aervorn-ui/updates";
 import { t, setLang, type Lang, type Language } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { About } from "./About";
+import { CertificateChanged } from "./CertificateChanged";
 import { Dock } from "./Dock";
 import { Gear, Reload, Search } from "./icons";
-import { nextZoom, recentOrder, shortcutLabel, statusLabel, touch, usable, versionBadge, wrap, type Kind, type Service } from "./lib";
+import { nextZoom, recentOrder, shortcutLabel, statusLabel, touch, updateBusy, usable, versionBadge, wrap, type Kind, type Service } from "./lib";
 import { Plan } from "./Plan";
 import { ServiceIcon } from "./ServiceIcon";
 import { Settings, type Appearance, type SettingsTab } from "./Settings";
@@ -13,7 +15,7 @@ import { Switcher, type SwitcherAction } from "./Switcher";
 import { TabBar, type BarMode } from "./TabBar";
 import type { PageState, Status } from "./types";
 import { UpdateDialog } from "./UpdateDialog";
-import { useUpdates } from "./updates";
+import { showUpdateMessages, startUpdates, updater } from "./updates";
 
 type Overlay = { kind: "about" } | { kind: "plan" } | { kind: "switcher" } | { kind: "settings"; id?: string; tab?: SettingsTab } | { kind: "recent"; order: string[]; index: number } | null;
 
@@ -33,8 +35,7 @@ interface Startup {
   shortcut: string;
   planShortcut: string;
   version: string;
-  checksUpdates: boolean;
-  development: boolean;
+  previousAuto: boolean | null;
   kinds: Kind[];
 }
 
@@ -59,12 +60,13 @@ export default function App() {
   const [unload, setUnload] = useState("30");
   /** Onglets déchargés de la mémoire, qui se rouvriront à la même page. */
   const [unloaded, setUnloaded] = useState<Record<string, boolean>>({});
-  // Rien d'automatique avant de connaître le réglage.
-  const [checksUpdates, setChecksUpdates] = useState(false);
-  const [development, setDevelopment] = useState(true);
-  const updates = useUpdates(checksUpdates, development);
+  /** Ancien choix « Rechercher automatiquement » ; `undefined` : réglages pas encore lus, rien d'automatique avant. */
+  const [previousAuto, setPreviousAuto] = useState<boolean | null>();
+  const update = useUpdater(updater);
+  /** Les pages ont été photographiées : la fenêtre de mise à jour peut les remplacer. */
+  const [updateReady, setUpdateReady] = useState(false);
   /** Fenêtre de mise à jour, au-dessus des pages ou des réglages. */
-  const [updateOpen, setUpdateOpen] = useState(false);
+  const updateOpen = update.dialogOpen && updateReady;
   const [current, setCurrent] = useState<string | null>(null);
   const [side, setSide] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
@@ -75,13 +77,13 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [bar, setBar] = useState<BarMode>("icons");
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** Message dans la barre du haut, retiré après quelques secondes. */
-  const notify = (text: string, seconds: number) => {
+  /** Message bref en bas de la fenêtre ; une phrase longue y reste plus longtemps. */
+  const notify = (text: string) => {
     clearTimeout(noticeTimer.current);
     setNotice(text);
-    noticeTimer.current = setTimeout(() => setNotice(""), seconds * 1000);
+    noticeTimer.current = setTimeout(() => setNotice(""), Math.max(4000, text.length * 80));
   };
-  const report = (error: unknown) => notify(String(error), 8);
+  const report = (error: unknown) => notify(String(error));
   /** Service survolé dans le dock : la barre du haut le nomme. */
   const [hovered, setHovered] = useState<string | null>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -95,8 +97,6 @@ export default function App() {
   const shown = [current, side].filter((id): id is string => !!id);
   /** Un écran de l'interface remplace les pages (vues natives, que le HTML ne peut pas recouvrir). */
   const covered = !!overlay || updateOpen;
-  /** `0.3.3 (9)` → `0.3.3` */
-  const installed = version.split(" ")[0];
 
   useEffect(() => {
     invoke<Startup>("startup").then((start) => {
@@ -112,8 +112,7 @@ export default function App() {
       setShortcut(start.shortcut);
       setPlanShortcut(start.planShortcut);
       setVersion(start.version);
-      setChecksUpdates(start.checksUpdates);
-      setDevelopment(start.development);
+      setPreviousAuto(start.previousAuto);
       const tabs = usable(start.services);
       const first = tabs.find((s) => s.id === start.selected) ?? tabs[0];
       setAll(start.services);
@@ -123,6 +122,24 @@ export default function App() {
       if (!first) setOverlay({ kind: "settings" });
     });
   }, []);
+
+  // Une vue native, que les pages ne peuvent pas cacher.
+  useEffect(() => void invoke("toast", { text: notice }), [notice]);
+
+  // Mises à jour : 4 s après le lancement, puis toutes les 24 h, même fenêtre masquée (Rust rappelle alors l'heure).
+  useEffect(() => {
+    if (previousAuto === undefined) return;
+    return startUpdates(previousAuto);
+  }, [previousAuto]);
+  useEffect(() => {
+    showUpdateMessages(notify, () => setNotice(""));
+    const due = listen("update-due", () => updater.checkIfDue());
+    return () => void due.then((stop) => stop());
+  }, []);
+  useEffect(() => {
+    if (update.dialogOpen) handlers.current.openUpdate();
+    else setUpdateReady(false);
+  }, [update.dialogOpen]);
 
   // Un service retiré, masqué ou sans adresse quitte l'écran ; il en faut toujours un affiché.
   useEffect(() => {
@@ -205,14 +222,15 @@ export default function App() {
     setUnloaded(without);
   }
 
-  function updateService(id: string, patch: Partial<Service>) {
+  /** Renvoie l'erreur, déjà affichée. */
+  function updateService(id: string, patch: Partial<Service>): Promise<string | null> {
     const old = latest.current.find((s) => s.id === id);
-    if (!old) return;
+    if (!old) return Promise.resolve(null);
     const next = { ...old, ...patch };
     // Affiché tout de suite : la modification suivante part de celle-ci.
     latest.current = latest.current.map((s) => (s.id === id ? next : s));
     setAll(latest.current);
-    invoke<Service[]>("save_service", { service: next })
+    return invoke<Service[]>("save_service", { service: next })
       .then((saved) => {
         const now = saved.find((s) => s.id === id);
         if (now && (now.url !== old.url || now.allowsSelfSignedCertificate !== old.allowsSelfSignedCertificate
@@ -220,8 +238,12 @@ export default function App() {
           discard(id);
         }
         setAll(saved);
+        return null;
       })
-      .catch(report);
+      .catch((error) => {
+        report(error);
+        return String(error);
+      });
   }
 
   const addService = (kind: string) =>
@@ -251,7 +273,7 @@ export default function App() {
     invoke("web_forget", { id }).then(() => discard(id)).catch(report);
   }
 
-  function choose(name: "bar" | "appearance" | "availability" | "dockhide" | "dockdelay" | "updates" | "unload", value: string) {
+  function choose(name: "bar" | "appearance" | "availability" | "dockhide" | "dockdelay" | "unload", value: string) {
     invoke("set_choice", { name, value }).catch(report);
   }
 
@@ -277,26 +299,10 @@ export default function App() {
   async function openUpdate() {
     cycling.current = null;
     await capture();
+    if (!updater.getState().dialogOpen) return;
     // Les réglages restent derrière ; les autres écrans se ferment.
     setOverlay((old) => (old?.kind === "settings" ? old : null));
-    setUpdateOpen(true);
-  }
-
-  /** Recherche demandée. « À jour » n'est annoncé que depuis le menu : dans la barre, la pastille suffit ;
-      les réglages affichent eux-mêmes le résultat, erreur comprise. */
-  async function checkUpdates(from: "bar" | "menu" | "settings") {
-    if (updates.state.status === "installing") return;
-    if (updates.state.status === "available") return openUpdate();
-    const result = await updates.check();
-    // L'écran a pu changer pendant la recherche.
-    if (result.status === "available") handlers.current.openUpdate();
-    else if (from === "menu" && result.status === "upToDate") notify(t("LabPanel {version} est à jour.", { version: installed }), 4);
-    else if (from !== "settings" && result.error) report(result.error);
-  }
-
-  function installUpdate() {
-    setUpdateOpen(false);
-    updates.install().then((error) => error && report(error));
+    setUpdateReady(true);
   }
 
   async function showAbout() {
@@ -370,12 +376,12 @@ export default function App() {
     dockMenu: showMenu,
     menu: (action) => {
       // La fenêtre de mise à jour attend une réponse.
-      if (updateOpen) return;
+      if (update.dialogOpen) return;
       if (action.startsWith("tab:")) {
         const [, what, id] = action.split(":");
         runMenu(what, id);
       } else if (action === "settings") toggleSettings();
-      else if (action === "updates") checkUpdates("menu");
+      else if (action === "updates") updater.check("request");
       else if (action === "about") showAbout();
       // Pendant les réglages, les autres raccourcis ne font rien.
       else if (overlay?.kind === "settings") return;
@@ -410,7 +416,7 @@ export default function App() {
       }),
       listen<PageState>("page", (e) => setPages((old) => ({ ...old, [e.payload.id]: e.payload }))),
       listen<boolean>("download", (e) => {
-        notify(e.payload ? t("Téléchargement terminé") : t("Le téléchargement a échoué"), 4);
+        notify(e.payload ? t("Téléchargement terminé") : t("Le téléchargement a échoué"));
       }),
       // L'action est faite, mais une partie a échoué (refus du trousseau).
       listen<string>("problem", (e) => report(e.payload)),
@@ -453,7 +459,7 @@ export default function App() {
 
   const named = bar === "dock" ? byId(hovered ?? current) : undefined;
   const namedState = named && status[named.id];
-  const badge = versionBadge(updates.state, installed);
+  const badge = versionBadge(update, updater);
 
   return (
     <>
@@ -476,8 +482,8 @@ export default function App() {
           <TabBar mode={bar} unloaded={unloaded} services={services} current={current} side={side} status={status}
             onOpen={open} onMenu={showMenu} onMore={(ids) => invoke("overflow_menu", { ids }).catch(report)} />
         )}
-        {notice && <span className="notice">{notice}</span>}
-        <button className="tab version-badge" title={badge.title} onClick={() => checkUpdates("bar")}>
+        <button className="tab version-badge" title={badge.title} disabled={!update.enabled || updateBusy(update)}
+          onClick={() => void (update.installed ? updater.install() : updater.check("row"))}>
           <span className={`dot ${badge.dot}`} />
           {badge.label}
         </button>
@@ -503,11 +509,15 @@ export default function App() {
             const service = byId(id);
             return (
               <div key={id} className="pane">
-                {page?.error && service ? (
+                {page?.error?.change && service ? (
+                  <CertificateChanged service={service} change={page.error.change}
+                    onRetry={() => invoke("web_action", { id, action: "home" })}
+                    onTrust={({ address, current: fingerprint }) => invoke("trust_certificate", { id, address, fingerprint }).catch(report)} />
+                ) : page?.error && service ? (
                   <div className="failure">
                     <ServiceIcon service={service} size={44} />
                     <h1>{t("{name} ne répond pas comme prévu", { name: service.name })}</h1>
-                    <p>{page.error.message} ({page.error.code})</p>
+                    <p>{page.error.message}{page.error.code !== null && ` (${page.error.code})`}</p>
                     <div>
                       <button onClick={() => invoke("web_action", { id, action: "home" })}>{t("Réessayer")}</button>
                       {page.error.certificate && !service.allowsSelfSignedCertificate && (
@@ -589,15 +599,12 @@ export default function App() {
           onBar={(value) => { setBar(value); choose("bar", value); }}
           onAppearance={(value) => { setAppearance(value); choose("appearance", value); }}
           onAvailability={(on) => { setAvailability(on); choose("availability", on ? "on" : "off"); }}
-          request={overlay} version={version} updates={updates} onCheckUpdates={() => checkUpdates("settings")} checksUpdates={checksUpdates}
-          onChecksUpdates={(on) => { setChecksUpdates(on); choose("updates", on ? "on" : "off"); }}
-          notice={notice} onClose={() => setOverlay(null)} />
+          request={overlay} onClose={() => setOverlay(null)} />
       )}
 
-      {updateOpen && (
-        <UpdateDialog version={updates.state.version ?? ""} current={installed} notes={updates.state.notes ?? null}
-          onInstall={installUpdate} onClose={() => setUpdateOpen(false)} />
-      )}
+      {updateOpen && <UpdateDialog />}
+      {/* Le message affiché par la vue native, pour VoiceOver. */}
+      <div className="announcement" role="status">{notice}</div>
     </>
   );
 }

@@ -103,6 +103,7 @@ codesign --verify --strict --deep "$APP" || fail "La signature de l'app est inva
 REQUIREMENT=$(codesign -d -r- "$APP" 2>&1 | grep "designated" || true)
 echo "$REQUIREMENT"
 [[ "$REQUIREMENT" == *"certificate leaf"* ]] || fail "L'app n'est pas signée avec le certificat (signature ad-hoc)."
+[[ "$(codesign -dv "$APP" 2>&1)" =~ flags=[^[:space:]]*runtime ]] || fail "La protection de l'app (hardenedRuntime) n'est pas active."
 echo "Architectures : $ARCHS"
 
 ARCHIVE="dist/LabPanel-$VERSION.app.tar.gz"
@@ -173,7 +174,7 @@ print(json.dumps({
     "version": os.environ["VERSION"],
     "notes": plain(os.environ["NOTES_EN"]),
     "notes_fr": plain(os.environ["NOTES_FR"]),
-    # Format commun aux apps Aervorn, lu par les versions après la 0.3.3 (`src/notes.ts`).
+    # Format commun aux apps Aervorn, lu par les versions après la 0.3.3 (`notesFor` d'`aervorn-ui`).
     "notes_md": f"<!-- lang:en -->\n{os.environ['NOTES_EN'].strip()}\n<!-- lang:fr -->\n{os.environ['NOTES_FR'].strip()}\n",
     "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     # Une seule archive universelle pour les deux processeurs.

@@ -1,14 +1,16 @@
 //! App Tauri : l'habillage est une page React, les services sont des WKWebView natives (`web`).
 //! Les commandes sans `async` s'exécutent sur le fil principal, comme l'exige WebKit.
 
+mod certificates;
+mod relaunch;
 mod settings;
 mod updates;
 mod web;
 
 use labpanel_core::{
     apply_order, availability_from_curl, default_services, is_memory_low, is_valid_shortcut, needs_new_page,
-    normalize_url, parse_services, swift_choices, tr, write_atomically, Availability, IconSource, Kind, Service,
-    StoredService, KINDS,
+    normalize_url, parse_services, previous_automatic_updates, swift_choices, tr, write_atomically, Availability,
+    IconSource, Kind, Service, StoredService, KINDS,
 };
 use std::path::PathBuf;
 use std::process::Command;
@@ -219,9 +221,8 @@ struct Startup {
     plan_shortcut: String,
     /// `0.3.0 (6)` : la version et le numéro de build de `tauri.conf.json`.
     version: String,
-    checks_updates: bool,
-    /// Build de développement : pas de recherche automatique ni d'installation.
-    development: bool,
+    /// Choix « Rechercher automatiquement » fait jusqu'à la 0.3.4. L'interface le reprend une fois, puis garde le sien.
+    previous_auto: Option<bool>,
     kinds: &'static [Kind],
 }
 
@@ -241,25 +242,19 @@ fn startup(app: AppHandle, services: State<Services>) -> Startup {
         shortcut: shortcut(&app, SWITCHER),
         plan_shortcut: shortcut(&app, PLAN),
         version: version(&app),
-        checks_updates: choice(&app, "updates", &["on", "off"]) == "on",
-        development: cfg!(debug_assertions),
+        previous_auto: previous_automatic_updates(
+            config_file(&app, "updates")
+                .and_then(|path| std::fs::read_to_string(path).ok())
+                .as_deref(),
+            settings::swift_preferences().automatic_updates,
+        ),
         kinds: &KINDS,
     }
 }
 
 #[tauri::command]
 fn set_choice(app: AppHandle, name: String, value: String) -> Result<(), String> {
-    if ![
-        "bar",
-        "appearance",
-        "availability",
-        "dockhide",
-        "dockdelay",
-        "updates",
-        "unload",
-    ]
-    .contains(&name.as_str())
-    {
+    if !["bar", "appearance", "availability", "dockhide", "dockdelay", "unload"].contains(&name.as_str()) {
         return Err(tr("Réglage inconnu."));
     }
     save(&app, &name, value.as_bytes())?;
@@ -291,6 +286,11 @@ fn save_service(app: AppHandle, mut service: StoredService) -> Result<Vec<Servic
         }
         *slot = service.clone();
         let new = Service::from(service);
+        if !new.allows_self_signed_certificate || old.host != new.host {
+            if let Err(error) = certificates::forget(&app, &new.id) {
+                let _ = app.emit("problem", error);
+            }
+        }
         if needs_new_page(&old, &new) {
             web::close(&new.id);
         } else {
@@ -342,6 +342,9 @@ fn reset_services(app: AppHandle) -> Result<Vec<Service>, String> {
     for service in &old {
         web::forget(&service.id);
         remove_custom_icon(&app, &service.icon);
+        if let Err(error) = certificates::forget(&app, &service.id) {
+            failure.get_or_insert(error);
+        }
         // Un refus du trousseau n'empêche pas de continuer ; on le signale ensuite.
         if let Err(error) = web::keychain::delete(&service.id) {
             failure.get_or_insert(error);
@@ -369,7 +372,7 @@ fn remove_service(app: AppHandle, id: String) -> Result<Vec<Service>, String> {
     };
     remove_custom_icon(&app, &removed.icon);
     web::forget(&id);
-    let forgotten = web::keychain::delete(&id);
+    let forgotten = certificates::forget(&app, &id).and(web::keychain::delete(&id));
     let services = changed(&app)?;
     // Comme ci-dessus : le service est retiré même si le trousseau refuse.
     if let Err(error) = forgotten {
@@ -550,6 +553,17 @@ fn web_focus(app: AppHandle, id: String) {
     web::focus_page(&app, &id)
 }
 
+#[tauri::command]
+fn toast(app: AppHandle, text: String) -> Result<(), String> {
+    web::show_toast(&app, &text)
+}
+
+/// Un téléchargement en cours serait coupé par une relance.
+#[tauri::command]
+fn downloading() -> bool {
+    web::downloading()
+}
+
 /// Miniature de la page (PNG en `data:`), gardée en mémoire seulement.
 #[tauri::command]
 async fn web_snapshot(app: AppHandle, id: String) -> Option<String> {
@@ -602,8 +616,8 @@ fn build_menu(app: &AppHandle, services: &[Service]) -> tauri::Result<Menu<tauri
 
     let app_menu = SubmenuBuilder::new(app, "LabPanel")
         .item(&MenuItemBuilder::with_id("about", &tr("À propos de LabPanel")).build(app)?)
-        .separator()
         .item(&MenuItemBuilder::with_id("updates", &tr("Rechercher les mises à jour…")).build(app)?)
+        .separator()
         .item(&item("settings", &tr("Réglages…"), "CmdOrCtrl+,")?)
         .separator()
         .hide_with_text(tr("Masquer LabPanel"))
@@ -726,11 +740,13 @@ pub fn run() {
             web::language::apply();
             let services = load_services(app.handle());
             app.manage(Services(Mutex::new(services)));
+            app.manage(certificates::Certificates::load(app.handle()));
             let menu = build_menu(app.handle(), &app.state::<Services>().list())?;
             app.set_menu(menu)?;
             apply_appearance(app.handle());
             web::watch_control_key(app.handle());
             watch_inactive_tabs(app.handle().clone());
+            updates::remind(app.handle().clone());
             if let Err(error) = web::restore_frame(app.handle()) {
                 eprintln!("Place de la fenêtre non rétablie : {error}");
             }
@@ -757,6 +773,10 @@ pub fn run() {
             set_language,
             updates::update_check,
             updates::update_install,
+            updates::update_relaunch,
+            certificates::trust_certificate,
+            downloading,
+            toast,
             open_link,
             save_service,
             add_service,
@@ -781,6 +801,12 @@ pub fn run() {
             web_focus,
             probe
         ])
-        .run(tauri::generate_context!())
-        .expect("impossible de lancer LabPanel");
+        .build(tauri::generate_context!())
+        .expect("impossible de lancer LabPanel")
+        .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested { code, .. } => relaunch::exit_requested(code),
+            // En dernier : ce que LabPanel enregistrerait en quittant doit passer avant.
+            tauri::RunEvent::Exit => relaunch::on_exit(app),
+            _ => {}
+        });
 }

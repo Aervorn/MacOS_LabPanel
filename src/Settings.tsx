@@ -1,13 +1,15 @@
-import { locale, t, type Language } from "./i18n";
+import { progressLabel, updateLang, useUpdater } from "aervorn-ui/updates";
+import { t, type Language } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { cleanSlug, DEFAULT_PLAN_SHORTCUT, DEFAULT_SHORTCUT, downloadLabel, nextZoom, searchIcons, statusLabel, type AutoLogin, type Kind, type Service } from "./lib";
+import { cleanSlug, DEFAULT_PLAN_SHORTCUT, DEFAULT_SHORTCUT, nextZoom, searchIcons, statusLabel, updateBusy, type AutoLogin, type Kind, type Service } from "./lib";
 import { CDN, loadCatalog } from "./iconCatalog";
+import { useDraft } from "./drafts";
 import { ServiceIcon } from "./ServiceIcon";
 import type { BarMode } from "./TabBar";
 import type { Status } from "./types";
 import { ShortcutRecorder } from "./ShortcutRecorder";
-import type { Updates } from "./updates";
+import { updater } from "./updates";
 
 export type Appearance = "system" | "light" | "dark";
 export type SettingsTab = "services" | "general" | "updates";
@@ -32,7 +34,8 @@ interface Props {
   planShortcut: string;
   onPlanShortcut: (value: string) => void;
   onDockDelay: (delay: string) => void;
-  onUpdate: (id: string, patch: Partial<Service>) => void;
+  /** Renvoie l'erreur, déjà affichée. */
+  onUpdate: (id: string, patch: Partial<Service>) => Promise<string | null>;
   /** `null` : l'ajout a échoué. */
   onAdd: (kind: string) => Promise<string | null>;
   onRemove: (id: string) => void;
@@ -43,14 +46,6 @@ interface Props {
   onAvailability: (on: boolean) => void;
   /** Page demandée à l'ouverture ; un nouvel objet à chaque demande. */
   request: { tab?: SettingsTab; id?: string };
-  version: string;
-  updates: Updates;
-  /** Cherche, ou montre la mise à jour déjà trouvée. */
-  onCheckUpdates: () => void;
-  checksUpdates: boolean;
-  onChecksUpdates: (on: boolean) => void;
-  /** Message en cours (erreur d'enregistrement…) : l'écran couvre la barre du haut, il le montre donc lui-même. */
-  notice: string;
   onClose: () => void;
 }
 
@@ -70,6 +65,7 @@ export function Settings(props: Props) {
   }, [props.request]);
   const [adding, setAdding] = useState(false);
   const service = services.find((s) => s.id === editing) ?? services[0];
+  const update = useUpdater(updater);
 
   /** Un champ en cours de saisie s'enregistre en perdant le clavier. */
   const close = () => {
@@ -93,14 +89,19 @@ export function Settings(props: Props) {
       <header data-tauri-drag-region>
         <h1 data-tauri-drag-region>{t("Réglages")}</h1>
         <Segmented value={tab} onChange={setTab}
-          options={[["services", "Services"], ["general", t("Général")], ["updates", t("Mises à jour")]]} />
+          options={[["services", "Services"], ["general", t("Général")], ["updates", updater.texts().rest]]} />
         <span className="spacer" data-tauri-drag-region />
-        {props.notice && <span className="notice">{props.notice}</span>}
+        {/* La pastille de version est cachée par cet écran : sans ce bouton, rien ne dirait comment relancer. */}
+        {update.installed && (
+          <button className="tab active" disabled={updateBusy(update)} onClick={() => void updater.install()}>
+            {progressLabel(update, updater)}
+          </button>
+        )}
         <button className="tab" onClick={close}>{t("Terminé")}</button>
       </header>
 
       <div className="settings-body">
-        {tab === "general" ? <General {...props} /> : tab === "updates" ? <UpdatesPage {...props} /> : (
+        {tab === "general" ? <General {...props} /> : tab === "updates" ? <UpdatesPage /> : (
           <>
             <div className="chips">
               {services.map((s) => (
@@ -194,34 +195,28 @@ function General({ onReset, unload, onUnload, language, onLanguage, bar, appeara
   );
 }
 
-function UpdatesPage({ version, updates, onCheckUpdates, checksUpdates, onChecksUpdates }: Props) {
-  const { state, development } = updates;
-  const busy = state.status === "checking" || state.status === "installing";
-  const last = state.lastCheck
-    ? new Date(state.lastCheck).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })
-    : t("jamais");
+function UpdatesPage() {
+  const state = useUpdater(updater);
+  const { enabled, current, phase, found, installed, upToDate, lastCheck, auto } = state;
+  const texts = updater.texts();
+  const date = lastCheck
+    && new Date(lastCheck).toLocaleString(updateLang(updater.language()), { dateStyle: "medium", timeStyle: "short" });
+  const busy = updateBusy(state);
+  const progress = progressLabel(state, updater);
   return (
     <div className="column">
-      <Section title={t("Mises à jour")}
-        footer={development
-          ? t("Version de développement : la recherche automatique et l'installation sont désactivées.")
-          : t("Rien ne s'installe sans ton accord.")}>
-        <Line label={t("Version installée")}><span className="value">{version}</span></Line>
-        <Toggle label={t("Rechercher automatiquement chaque jour")} checked={checksUpdates} onChange={onChecksUpdates} />
-        <Line label={t("Dernière recherche")}><span className="value">{last}</span></Line>
-        <div className="row">
-          <span className={state.status === "error" ? "note bad" : "note"}>
-            {state.status === "checking" ? t("Recherche…")
-              : state.status === "upToDate" ? t("LabPanel est à jour.")
-              : state.status === "available" ? t("LabPanel {version} est disponible", { version: state.version! })
-              : state.status === "installing" ? downloadLabel(state.progress)
-              : state.status === "error" ? state.error : ""}
+      <Section title={texts.rest} footer={enabled ? texts.help(updater.name) : texts.disabled}>
+        <Line label={texts.installed(current)}>
+          <span className="note">
+            {found && !installed ? texts.availableRow(found.version) : upToDate && !busy ? texts.upToDateRow(updater.name) : ""}
           </span>
-          <span className="spacer" />
-          <button className={state.status === "available" ? "tab active" : "tab"} disabled={busy} onClick={onCheckUpdates}>
-            {state.status === "available" ? t("Voir la mise à jour") : t("Rechercher maintenant")}
+          <button className={found && !busy ? "tab active" : progress ? "tab progress" : "tab"} disabled={!enabled || busy}
+            onClick={() => void (installed ? updater.install() : updater.check("request"))}>
+            {progress ?? (found ? texts.show : phase === "checking" ? texts.checking : texts.checkNow)}
           </button>
-        </div>
+        </Line>
+        <Toggle label={texts.auto} checked={auto} disabled={!enabled} onChange={updater.setAuto} />
+        <div className="row"><span className="value">{date ? texts.lastCheck(date) : texts.neverChecked}</span></div>
       </Section>
     </div>
   );
@@ -243,11 +238,13 @@ function Editor({ service, kind, status, onUpdate, onRemove, onForget }: Props &
 
   const apply = () => valid && update({ address: address.trim() });
   /** Un onglet garde toujours un nom : un champ vidé reprend l'ancien. */
-  const saveName = () => {
+  const saveName = async () => {
     const clean = name.trim() || service.name;
     setName(clean);
-    if (clean !== service.name) update({ name: clean });
+    return clean !== service.name ? update({ name: clean }) : null;
   };
+  useDraft(name !== service.name ? { save: saveName } : null);
+  useDraft(changed ? { lost: t("l'adresse de {name} n'est pas appliquée.", { name: service.name }) } : null);
   const state = status[id];
 
   return (
@@ -287,8 +284,11 @@ function Editor({ service, kind, status, onUpdate, onRemove, onForget }: Props &
           <IconRows service={service} kind={kind} update={update} />
         </Section>
         <Section title={t("Avancé")}>
-          <Toggle label={t("Accepter un certificat auto-signé")} checked={service.allowsSelfSignedCertificate}
-            onChange={(allowsSelfSignedCertificate) => update({ allowsSelfSignedCertificate })} />
+          <div>
+            <Toggle label={t("Accepter un certificat auto-signé")} checked={service.allowsSelfSignedCertificate}
+              onChange={(allowsSelfSignedCertificate) => update({ allowsSelfSignedCertificate })} />
+            <p className="note">{t("Le certificat est retenu à la première connexion. S'il change, LabPanel te demande avant de l'accepter.")}</p>
+          </div>
           <Toggle label={t("Ne jamais décharger cet onglet")} checked={service.keepsAlive}
             onChange={(keepsAlive) => update({ keepsAlive })} />
           <div>
@@ -320,7 +320,7 @@ function Editor({ service, kind, status, onUpdate, onRemove, onForget }: Props &
   );
 }
 
-function IconRows({ service, kind, update }: { service: Service; kind: Kind; update: (patch: Partial<Service>) => void }) {
+function IconRows({ service, kind, update }: { service: Service; kind: Kind; update: (patch: Partial<Service>) => Promise<string | null> }) {
   const mode = "dashboard" in service.icon ? "official" : "symbol" in service.icon ? "symbol" : "image";
   const current = "dashboard" in service.icon ? service.icon.dashboard.slug : "";
   const suggested = kind.slug ?? cleanSlug(service.name).replace(/ /g, "-");
@@ -328,7 +328,8 @@ function IconRows({ service, kind, update }: { service: Service; kind: Kind; upd
   const [symbol, setSymbol] = useState(service.symbolName);
   const [error, setError] = useState("");
 
-  const saveSymbol = () => symbol !== service.symbolName && update({ symbolName: symbol.trim() });
+  const saveSymbol = async () => (symbol !== service.symbolName ? update({ symbolName: symbol.trim() }) : null);
+  useDraft(symbol !== service.symbolName ? { save: saveSymbol } : null);
 
   const choose = () =>
     invoke<string | null>("choose_icon")
@@ -426,6 +427,8 @@ function Autofill({ service, update }: { service: Service; update: (patch: Parti
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
   /** « Supprimer » demande d'abord confirmation. */
   const [removing, setRemoving] = useState(false);
+  const typed = username !== (stored ?? "") || !!password;
+  useDraft(typed ? { lost: t("l'identifiant de {name} n'est pas enregistré.", { name: service.name }) } : null);
   const canSave = stored === null ? !!password : username !== stored || !!password;
 
   useEffect(() => {
@@ -465,7 +468,7 @@ function Autofill({ service, update }: { service: Service; update: (patch: Parti
 
   return (
     <Section title={t("Connexion automatique")}
-      footer={t("L'identifiant reste dans le trousseau de ton Mac et n'est donné qu'à l'hôte de ce service. Après un échec, pas de nouvel envoi avant deux minutes. ⌥⌘L remplit la page à tout moment.")}>
+      footer={t("L'identifiant reste dans le trousseau de ton Mac et n'est donné qu'à l'adresse de ce service (protocole, hôte et port). Après un échec, pas de nouvel envoi avant deux minutes. ⌥⌘L remplit la page à tout moment.")}>
       <Line label={t("Mode")}>
         <Segmented value={service.autoLogin} onChange={(autoLogin: AutoLogin) => update({ autoLogin })}
           options={[["off", t("Désactivé")], ["fill", t("Remplir")], ["fillAndSubmit", t("Remplir et valider")]]} />
@@ -545,12 +548,17 @@ function Segmented<T extends string>({ value, options, onChange }: {
   );
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+function Toggle({ label, checked, disabled, onChange }: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
     <label className="row">
       {label}
       <span className="spacer" />
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }

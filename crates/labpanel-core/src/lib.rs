@@ -4,6 +4,8 @@ pub mod i18n;
 pub use i18n::tr;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -187,6 +189,29 @@ impl std::ops::Deref for Service {
     }
 }
 
+impl Service {
+    /// La page vient-elle de ce service : même protocole, même hôte et même port ? Deux services d'une même machine
+    /// (`nas:5000`, `nas:8096`) ne partagent pas leurs identifiants. `port` : 0 pour le port habituel du protocole,
+    /// comme le donne WebKit.
+    pub fn is_origin(&self, scheme: &str, host: &str, port: isize) -> bool {
+        let Some(url) = self.url.as_deref().and_then(|u| url::Url::parse(u).ok()) else {
+            return false;
+        };
+        // Une adresse IPv6 s'écrit avec ou sans crochets selon l'API.
+        let bare = |host: &str| host.trim_matches(['[', ']']).to_ascii_lowercase();
+        let port = match (port, scheme) {
+            (0, "http") => Some(80),
+            (0, "https") => Some(443),
+            (0, _) => None,
+            (port, _) => u16::try_from(port).ok(),
+        };
+        url.scheme() == scheme
+            && url.host_str().is_some_and(|h| bare(h) == bare(host))
+            && port.is_some()
+            && url.port_or_known_default() == port
+    }
+}
+
 impl From<StoredService> for Service {
     fn from(config: StoredService) -> Self {
         let url = normalize_url(&config.address, kind(&config.kind).secure);
@@ -237,6 +262,46 @@ pub fn normalize_url(input: &str, prefer_https: bool) -> Option<String> {
     valid.then(|| url.into())
 }
 
+/// Empreinte SHA-256 d'un certificat, écrite comme dans les navigateurs : `AB:CD:…`.
+pub fn fingerprint(der: &[u8]) -> String {
+    let bytes: Vec<String> = Sha256::digest(der).iter().map(|byte| format!("{byte:02X}")).collect();
+    bytes.join(":")
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CertificateCheck {
+    /// Première connexion à cette adresse.
+    New,
+    Known,
+    /// L'empreinte retenue, différente de celle présentée.
+    Changed(String),
+}
+
+/// Empreintes retenues, par service puis par adresse (`nas:5001`) : une machine peut avoir un certificat par port.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct KnownCertificates(BTreeMap<String, BTreeMap<String, String>>);
+
+impl KnownCertificates {
+    pub fn check(&self, service: &str, address: &str, current: &str) -> CertificateCheck {
+        match self.0.get(service).and_then(|known| known.get(address)) {
+            None => CertificateCheck::New,
+            Some(known) if known == current => CertificateCheck::Known,
+            Some(known) => CertificateCheck::Changed(known.clone()),
+        }
+    }
+
+    /// `false` : c'était déjà le cas.
+    pub fn remember(&mut self, service: &str, address: &str, current: &str) -> bool {
+        let known = self.0.entry(service.into()).or_default();
+        known.insert(address.into(), current.into()).as_deref() != Some(current)
+    }
+
+    pub fn forget(&mut self, service: &str) -> bool {
+        self.0.remove(service).is_some()
+    }
+}
+
 /// Une validation automatique au plus par période : un mauvais mot de passe ne bloque pas le compte.
 #[derive(Debug, Default)]
 pub struct AutoSubmitGuard {
@@ -251,6 +316,29 @@ impl AutoSubmitGuard {
             return false;
         }
         self.last = Some(now);
+        true
+    }
+}
+
+/// Une page qui plante est rechargée, mais pas sans fin : au-delà de quelques essais rapprochés, on arrête.
+#[derive(Debug, Default)]
+pub struct CrashGuard {
+    crashes: Vec<Instant>,
+}
+
+impl CrashGuard {
+    pub const RELOADS: usize = 3;
+    /// Assez long pour une page lourde, qui met du temps à charger avant de replanter.
+    pub const PERIOD: Duration = Duration::from_secs(300);
+
+    /// `false` : trop de plantages, afficher une erreur. Le compte repart alors de zéro pour « Réessayer ».
+    pub fn allow_reload(&mut self, now: Instant) -> bool {
+        self.crashes.retain(|t| now.duration_since(*t) < Self::PERIOD);
+        if self.crashes.len() >= Self::RELOADS {
+            self.crashes.clear();
+            return false;
+        }
+        self.crashes.push(now);
         true
     }
 }
@@ -363,9 +451,6 @@ pub fn swift_choices(swift: &SwiftPreferences) -> Vec<(&'static str, String)> {
     if let Some(minutes) = swift.unload_minutes.filter(|m| [0, 5, 15, 30, 60].contains(m)) {
         choices.push(("unload", minutes.to_string()));
     }
-    if let Some(on) = swift.automatic_updates {
-        choices.push(("updates", on_off(on)));
-    }
     if let Some(shortcut) = swift.switcher_shortcut.as_deref().and_then(swift_shortcut) {
         // Le Plan a aussi un raccourci : s'il est déjà pris par le sélecteur, il n'en a pas.
         if shortcut == "Shift+Cmd+K" {
@@ -374,6 +459,16 @@ pub fn swift_choices(swift: &SwiftPreferences) -> Vec<(&'static str, String)> {
         choices.push(("shortcut", shortcut));
     }
     choices
+}
+
+/// Le choix « Rechercher automatiquement » d'avant `aervorn-ui` : le fichier `updates` (jusqu'à la 0.3.4), sinon celui
+/// de la version Swift. `None` : jamais réglé.
+pub fn previous_automatic_updates(file: Option<&str>, swift: Option<bool>) -> Option<bool> {
+    match file {
+        Some("on") => Some(true),
+        Some("off") => Some(false),
+        _ => swift,
+    }
 }
 
 fn swift_shortcut(stored: &str) -> Option<String> {
@@ -525,6 +620,84 @@ mod tests {
         assert!(guard.allow(now + Duration::from_secs(120)));
     }
 
+    fn service_at(address: &str) -> Service {
+        let mut stored = StoredService::new("custom", "X".into());
+        stored.address = address.into();
+        Service::from(stored)
+    }
+
+    #[test]
+    fn identifiants_pour_ce_service_seulement() {
+        // Deux services sur la même machine, avec des ports différents.
+        let (files, media) = (service_at("http://nas:5000"), service_at("http://nas:8096"));
+        assert!(files.is_origin("http", "nas", 5000) && media.is_origin("http", "nas", 8096));
+        assert!(!files.is_origin("http", "nas", 8096) && !media.is_origin("http", "nas", 5000));
+        // Ni le port habituel de la même machine, ni l'autre protocole sur le même port.
+        assert!(!files.is_origin("http", "nas", 0));
+        assert!(!files.is_origin("https", "nas", 5000));
+        assert!(!files.is_origin("http", "autre", 5000));
+        assert!(!files.is_origin("http", "nas.exemple.fr", 5000));
+    }
+
+    #[test]
+    fn origine_au_port_habituel() {
+        let secure = service_at("https://Proxmox.exemple.fr/ui/?a=1#b");
+        assert!(secure.is_origin("https", "proxmox.exemple.fr", 0));
+        assert!(secure.is_origin("https", "proxmox.exemple.fr", 443));
+        assert!(!secure.is_origin("http", "proxmox.exemple.fr", 0));
+        assert!(!secure.is_origin("https", "nas.exemple.fr", 0));
+        assert!(!secure.is_origin("https", "proxmox.exemple.fr", 8443));
+        assert!(service_at("http://nas:80").is_origin("http", "nas", 0));
+        // IPv6, avec ou sans crochets.
+        assert!(service_at("http://[fd00::1]:81").is_origin("http", "[fd00::1]", 81));
+        assert!(service_at("http://[fd00::1]:81").is_origin("http", "fd00::1", 81));
+        // Page sans origine (`about:blank`, `data:`…), port aberrant, service sans adresse.
+        assert!(!secure.is_origin("", "", 0));
+        assert!(!secure.is_origin("https", "proxmox.exemple.fr", -1));
+        assert!(!service_at("").is_origin("", "", 0));
+    }
+
+    #[test]
+    fn retient_les_certificats() {
+        assert!(fingerprint(b"abc").starts_with("BA:78:16:BF:") && fingerprint(b"abc").len() == 95);
+        let mut known = KnownCertificates::default();
+        assert_eq!(known.check("A", "nas:5001", "un"), CertificateCheck::New);
+        assert!(known.remember("A", "nas:5001", "un"));
+        assert!(!known.remember("A", "nas:5001", "un"));
+        assert_eq!(known.check("A", "nas:5001", "un"), CertificateCheck::Known);
+        assert_eq!(
+            known.check("A", "nas:5001", "deux"),
+            CertificateCheck::Changed("un".into())
+        );
+        // Un autre port ou un autre service : rien n'est encore retenu.
+        assert_eq!(known.check("A", "nas:8443", "deux"), CertificateCheck::New);
+        assert_eq!(known.check("B", "nas:5001", "deux"), CertificateCheck::New);
+        // Relu tel quel au lancement suivant ; le nouveau remplace l'ancien.
+        let json = serde_json::to_string(&known).unwrap();
+        let mut known: KnownCertificates = serde_json::from_str(&json).unwrap();
+        assert!(known.remember("A", "nas:5001", "deux"));
+        assert_eq!(
+            known.check("A", "nas:5001", "un"),
+            CertificateCheck::Changed("deux".into())
+        );
+        assert!(known.forget("A") && !known.forget("A"));
+        assert_eq!(known.check("A", "nas:5001", "un"), CertificateCheck::New);
+    }
+
+    #[test]
+    fn arrete_de_recharger_une_page_qui_plante() {
+        let mut guard = CrashGuard::default();
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        assert!(guard.allow_reload(at(0)) && guard.allow_reload(at(10)) && guard.allow_reload(at(20)));
+        assert!(!guard.allow_reload(at(30)));
+        // « Réessayer » : de nouveau quelques essais.
+        assert!(guard.allow_reload(at(40)));
+        // Des plantages espacés ne comptent pas.
+        let mut guard = CrashGuard::default();
+        assert!((0..10).all(|i| guard.allow_reload(at(i * 150))));
+    }
+
     #[test]
     fn classe_les_erreurs() {
         assert!(is_certificate_error(-1202));
@@ -628,11 +801,14 @@ mod tests {
             ("bar", "dock"),
             ("dockhide", "off"),
             ("unload", "15"),
-            ("updates", "off"),
             ("shortcut", "Shift+Cmd+J"),
         ];
         assert_eq!(choices, expected.map(|(name, value)| (name, value.to_string())));
         assert_eq!(swift_shortcut("none"), Some("none".into()));
         assert_eq!(swift_shortcut("{}"), None);
+        assert_eq!(previous_automatic_updates(Some("on"), Some(false)), Some(true));
+        assert_eq!(previous_automatic_updates(Some("off"), None), Some(false));
+        assert_eq!(previous_automatic_updates(None, Some(false)), Some(false));
+        assert_eq!(previous_automatic_updates(None, None), None);
     }
 }

@@ -55,6 +55,8 @@ header {
 /* Version installée, ou mise à jour à installer */
 .tab.version-badge { font-variant-numeric: tabular-nums; }
 .tab.version-badge .dot { position: static; }
+/* Sans réponse pendant une installation, mais toujours lisible : elle montre l'avancement. */
+.tab.version-badge:disabled, .tab.progress:disabled { opacity: 1; }
 /* Sert à mesurer les boutons, jamais visible */
 .ruler { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: transparent; flex: none; }
@@ -63,7 +65,7 @@ header {
 .dot.offline { background: var(--danger); }
 .dot.unknown { background: var(--text-tertiary); }
 kbd { font: 10.5px var(--font); padding: 1px 5px; border-radius: 5px; background: var(--card); border: 1px solid var(--card-border); color: var(--text-tertiary); }
-.notice { font-size: 11.5px; color: var(--text-secondary); pointer-events: none; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 main { flex: 1; min-height: 0; position: relative; }
 .panes { display: flex; gap: 6px; height: 100%; }
@@ -74,6 +76,12 @@ main { flex: 1; min-height: 0; position: relative; }
 .failure p { color: var(--text-secondary); margin: 0 0 6px; user-select: text; }
 .failure div { display: flex; gap: 8px; }
 .failure button { padding: 6px 14px; border-radius: 8px; background: var(--card); box-shadow: var(--shadow-segment); }
+.failure.certificate-changed { max-width: 520px; padding: 0 16px; }
+.failure dl { width: 100%; margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--card); text-align: left; user-select: text; }
+.failure dt { margin-top: 8px; font-size: 11px; color: var(--text-tertiary); }
+.failure dt:first-child { margin-top: 0; }
+.failure dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.failure dd.mono { white-space: pre-line; font-size: 11px; line-height: 1.5; }
 .failure button.primary { background: var(--accent); color: #fff; }
 
 .overlay { position: absolute; inset: 0; background: var(--bg); animation: appear 0.16s ease-out; }
@@ -142,7 +150,7 @@ main { flex: 1; min-height: 0; position: relative; }
 .tab.danger { color: var(--danger, #d1483d); }
 .confirm { display: flex; flex-direction: column; gap: 8px; scroll-margin-bottom: 24px; }
 .segmented { align-self: flex-start; display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--text) 7%, transparent); }
-.segmented button { height: 26px; padding: 0 12px; border-radius: 7px; font-weight: 500; }
+.segmented button { height: 26px; padding: 0 12px; border-radius: 7px; font-weight: 500; white-space: nowrap; }
 .segmented button[aria-pressed="true"] { background: var(--card); box-shadow: var(--shadow-segment); }
 .browser { display: flex; flex-direction: column; gap: 8px; }
 .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; max-height: 220px; overflow: auto; }

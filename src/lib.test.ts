@@ -1,7 +1,8 @@
+import { updateTexts, type Updater, type UpdaterState } from "aervorn-ui/updates";
 import { describe, expect, it } from "vitest";
 import {
   bestGrid, filterServices, fitTabs, isReservedShortcut, moveTo, quickScore, rankServices, recentOrder,
-  iconVariant, nextZoom, searchIcons, shortcutFromKey, shortcutLabel, touch, versionBadge, wrap, type Service,
+  iconVariant, nextZoom, searchIcons, shortcutFromKey, shortcutLabel, touch, updateBusy, versionBadge, wrap, type Service,
 } from "./lib";
 
 const service = (id: string, name: string, host: string): Service => ({
@@ -85,18 +86,39 @@ it("nextZoom avance par pas de 5 %, dans les limites", () => {
 });
 
 describe("indicateur de version", () => {
-  const badge = (status: Parameters<typeof versionBadge>[0]["status"], progress: number | null = null) => {
-    const { dot, label } = versionBadge({ status, version: "0.4.0", progress }, "0.3.3");
+  const updater = { name: "LabPanel", texts: () => updateTexts("fr") } as Updater;
+  const rest: UpdaterState = {
+    enabled: true, current: "0.3.4", phase: "idle", percent: null, found: null, installed: false, upToDate: false,
+    lastCheck: null, auto: true, dialogOpen: false,
+  };
+  const found = { version: "0.4.0", notes: "" };
+  const badge = (state: Partial<UpdaterState>) => {
+    const { dot, label } = versionBadge({ ...rest, ...state }, updater);
     return [dot, label];
   };
 
   it("vert à jour, rouge si une mise à jour attend", () => {
-    expect(badge("upToDate")).toEqual(["online", "0.3.3"]);
-    expect(badge("available")).toEqual(["offline", "Mise à jour"]);
-    expect(badge("installing", 0.421)).toEqual(["offline", "Téléchargement… 42 %"]);
+    expect(badge({ upToDate: true })).toEqual(["online", "0.3.4"]);
+    expect(badge({ found })).toEqual(["offline", "Mise à jour 0.4.0"]);
+    expect(badge({ found, phase: "checking" })).toEqual(["offline", "Mise à jour 0.4.0"]);
+    expect(badge({ found, phase: "downloading", percent: 42 })).toEqual(["offline", "Téléchargement… 42 %"]);
+    expect(badge({ found, phase: "installing" })).toEqual(["offline", "Installation…"]);
+  });
+
+  it("propose de relancer une version déjà installée", () => {
+    expect(badge({ found, installed: true })).toEqual(["offline", "Relancer LabPanel"]);
   });
 
   it("n'annonce pas « à jour » sans l'avoir vérifié", () => {
-    for (const status of ["idle", "checking", "error"] as const) expect(badge(status)).toEqual(["unknown", "0.3.3"]);
+    expect(badge({})).toEqual(["unknown", "0.3.4"]);
+    expect(badge({ upToDate: true, phase: "checking" })).toEqual(["unknown", "0.3.4"]);
+    expect(badge({ enabled: false, upToDate: true })).toEqual(["unknown", "0.3.4"]);
+  });
+
+  it("ne répond plus pendant une installation, mais montre une version trouvée pendant une recherche", () => {
+    expect(updateBusy({ ...rest, phase: "checking" })).toBe(true);
+    expect(updateBusy({ ...rest, phase: "checking", found })).toBe(false);
+    expect(updateBusy({ ...rest, phase: "downloading", found })).toBe(true);
+    expect(updateBusy({ ...rest, found })).toBe(false);
   });
 });

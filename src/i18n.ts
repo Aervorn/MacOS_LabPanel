@@ -10,7 +10,6 @@ const english: Record<string, string> = en;
 let current: Lang = "fr";
 
 export const currentLang = () => current;
-export const locale = () => (current === "en" ? "en-GB" : "fr-FR");
 
 export function setLang(lang: Lang) {
   current = lang;

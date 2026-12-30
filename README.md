@@ -73,13 +73,13 @@ Each service can be exempted: **Proxmox is by default**, because it ends your se
 
 ### 🔐 Self-signed certificates
 
-Proxmox, DSM and UniFi consoles ship with a self-signed certificate. LabPanel accepts it **for that service's host only**, on by default for these three and optional for the others. If a page is blocked by its certificate, the error screen offers a **Trust** button.
+Proxmox, DSM and UniFi consoles ship with a self-signed certificate. LabPanel accepts it **for that service's host only**, on by default for these three and optional for the others. It remembers that certificate on the first connection and then accepts no other: if it changes, LabPanel shows both fingerprints and asks for your consent. If a page is blocked by its certificate, the error screen offers a **Trust** button.
 
 ### 🔑 Automatic sign-in
 
 For services that keep signing you out (Proxmox…), LabPanel can fill the login form with a username and password stored in your **Mac's keychain**, and submit it if you like. It handles forms built after the page loads (Proxmox), two-step logins (DSM) and forms inside Shadow DOM (Home Assistant).
 
-- The filling script runs in an isolated JavaScript world the page can't see, and the app only gives the login to pages on the service's own host.
+- The filling script runs in an isolated JavaScript world the page can't see, and the app only gives the login to pages at the service's own address: same protocol, host and port. Two services on the same machine therefore never get each other's login.
 - LabPanel only fills by itself when signing in: a password asked for in a service's settings (a Home Assistant integration, a registry in Dockhand…) is left alone.
 - If sign-in fails, the form isn't submitted again for two minutes, so a wrong password can't lock your account.
 - **Fill Login** (⌥⌘L, or right-click a tab) fills the current page at any time.
@@ -142,7 +142,7 @@ LabPanel collects nothing and sends nothing about you: no account, no analytics,
 - the pages of your services, to the addresses you entered;
 - the availability check (one `GET` per minute to each shown service, whose content isn't read);
 - official icons and their list, from `cdn.jsdelivr.net` (Dashboard Icons), then kept in the app's cache;
-- the update check (the latest release of this GitHub repository, once a day) and the download of an update you accept.
+- the update check (the latest release of this GitHub repository, each time the app opens, then every 24 hours) and the download of an update you accept.
 
 Cookies and site data are stored by WebKit in your user Library, separately for each service. Passwords typed into pages are handled by the pages themselves; HTTP passwords are kept in memory for the session only. Logins you save for automatic sign-in are stored in your macOS keychain (“LabPanel – <service>” in Keychain Access), never in LabPanel's settings.
 
@@ -165,11 +165,20 @@ Cookies and site data are stored by WebKit in your user Library, separately for 
 
 ## 🔄 Updating
 
-LabPanel checks for a new version once a day and offers to install it, with its release notes (or use **LabPanel › Check for Updates…**). The top bar shows the installed version, with a green dot when it's up to date; a red dot and **Update** mean a new version is out: click to see its notes and install it. Nothing is installed without your consent. Updates are signed, and LabPanel refuses any file that wasn't signed by the author. Automatic checking can be turned off in **Settings › Updates**. Your services and sign-ins are kept.
+LabPanel checks for a new version each time it opens, then every 24 hours (or when you choose **LabPanel › Check for Updates…**). The top bar shows the installed version, with a green dot when it's up to date; a red dot and **Update** followed by a number mean a new version is out: click to see its notes and install it. Nothing is installed without your consent. Updates are signed, and LabPanel refuses any file that wasn't signed by the author. Automatic checking can be turned off in **Settings › Updates**. Your services and sign-ins are kept.
 
 Coming from 0.2.x: your current version offers 0.3.0 like any other update, and your services, sign-ins, saved logins and general settings are carried over.
 
 ## 📝 Changelog
+
+### 0.3.5
+- **Automatic sign-in**: a login is only given to its service's exact address (protocol, host and port). Until now, two services on the same machine could get each other's login. If a service is no longer filled in, check that its address in Settings is the one of its sign-in page.
+- **Self-signed certificates**: LabPanel remembers a service's certificate on the first connection. If it changes, it shows both fingerprints and asks for your consent before accepting it.
+- **Updates**: same behavior and messages as in the other apps, with a check each time the app opens, then every 24 hours, even with the window closed. Starting with the next update, LabPanel will come back to the front once it's installed.
+- An update no longer loses an address or a login you haven't saved yet in Settings, or a download in progress: LabPanel tells you, and **Restart LabPanel** stays available.
+- Messages now show at the bottom of the window, easier to read, including over the pages.
+- A page that keeps crashing is no longer reloaded forever: after three tries in five minutes, an error is shown.
+- The app is better protected: macOS prevents other programs from injecting code into it or reading its memory.
 
 ### 0.3.4
 - **Version indicator** in the top bar: a green dot when LabPanel is up to date, a red dot and **Update** when a new version is available. Click it to check for updates or see the new version.

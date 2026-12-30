@@ -482,8 +482,18 @@ pub fn update(
     }
 }
 
-fn raise_view(window_content: &NSView, view: &NSView) {
+pub(super) fn raise_view(window_content: &NSView, view: &NSView) {
     window_content.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Above, None);
+}
+
+/// Hauteur de la fenêtre occupée par le dock, s'il est affiché.
+pub(super) fn top() -> Option<f64> {
+    DOCK.with(|dock| {
+        let dock = dock.borrow();
+        let dock = dock.as_ref()?;
+        let visible = !dock.root.isHidden() && dock.target.ivars().shown.get();
+        visible.then(|| MARGIN + dock.root.frame().size.height)
+    })
 }
 
 /// Une page vient d'être ajoutée à la fenêtre : le dock repasse devant.

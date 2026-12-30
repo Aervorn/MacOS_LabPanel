@@ -2,12 +2,17 @@
 //! (certificats, mots de passe HTTP, erreurs, dialogues, pop-ups, connexion automatique).
 
 use super::{dialogs, keychain};
+use crate::certificates;
 use block2::DynBlock;
-use labpanel_core::{is_benign_error, is_certificate_error, unique_destination, AutoLogin, AutoSubmitGuard, Service};
+use core_foundation::base::TCFType;
+use labpanel_core::{
+    is_benign_error, is_certificate_error, tr, unique_destination, AutoLogin, AutoSubmitGuard, CertificateCheck,
+    CrashGuard, Service,
+};
 use objc2::encode::{Encoding, RefEncode};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject};
-use objc2::{define_class, msg_send, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSBackingStoreType, NSEventModifierFlags, NSWindow, NSWindowDelegate, NSWindowStyleMask, NSWorkspace,
 };
@@ -50,16 +55,33 @@ pub struct Ivars {
     guard: RefCell<AutoSubmitGuard>,
     credential: RefCell<Option<(String, String)>>,
     popups: RefCell<Vec<Popup>>,
+    /// Plantages de la page, et de ses fenêtres surgissantes.
+    crashes: RefCell<CrashGuard>,
+    popup_crashes: RefCell<CrashGuard>,
+    /// Certificat refusé depuis le début du chargement, parce qu'il n'est plus celui qu'on a retenu.
+    changed: RefCell<Option<CertificateChange>>,
     /// Téléchargements en cours : la page n'est pas déchargée tant qu'il en reste.
     downloads: Cell<u32>,
+}
+
+type TrustHandler = DynBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>;
+
+/// Un certificat a remplacé celui qu'on a retenu pour cette adresse.
+#[derive(Clone, serde::Serialize)]
+struct CertificateChange {
+    address: String,
+    known: String,
+    current: String,
 }
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PageError {
     message: String,
-    code: isize,
+    /// Code d'erreur de macOS, s'il y en a un.
+    code: Option<isize>,
     certificate: bool,
+    change: Option<CertificateChange>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -81,6 +103,7 @@ define_class!(
         #[unsafe(method(webView:didStartProvisionalNavigation:))]
         fn did_start(&self, view: &WKWebView, _navigation: Option<&WKNavigation>) {
             if self.is_main(view) {
+                *self.ivars().changed.borrow_mut() = None;
                 self.report(true, None);
             }
         }
@@ -89,7 +112,8 @@ define_class!(
         fn did_finish(&self, view: &WKWebView, _navigation: Option<&WKNavigation>) {
             if self.is_main(view) {
                 self.ivars().loaded.set(true);
-                self.report(false, None);
+                // La page a pu finir de charger alors qu'un certificat était refusé sur un autre port.
+                self.report(false, self.change_error());
             }
         }
 
@@ -105,7 +129,7 @@ define_class!(
 
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]
         fn process_terminated(&self, view: &WKWebView) {
-            unsafe { view.reload() };
+            self.crashed(view);
         }
 
         #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
@@ -125,13 +149,8 @@ define_class!(
                     let accepts = self.ivars().service.borrow().allows_self_signed_certificate;
                     if accepts && self.is_service_host(&host) {
                         let trust: *const SecTrust = unsafe { msg_send![&*space, serverTrust] };
-                        if !trust.is_null() {
-                            let credential: Retained<NSURLCredential> =
-                                unsafe { msg_send![NSURLCredential::class(), credentialForTrust: trust] };
-                            handler.call((
-                                NSURLSessionAuthChallengeDisposition::UseCredential,
-                                Retained::as_ptr(&credential) as *mut _,
-                            ));
+                        let address = format!("{}:{}", host.to_lowercase(), space.port());
+                        if !trust.is_null() && self.check_certificate(trust, address, handler) {
                             return;
                         }
                     }
@@ -415,6 +434,9 @@ impl Delegate {
             guard: RefCell::new(AutoSubmitGuard::default()),
             credential: RefCell::new(None),
             popups: RefCell::new(Vec::new()),
+            crashes: RefCell::new(CrashGuard::default()),
+            popup_crashes: RefCell::new(CrashGuard::default()),
+            changed: RefCell::new(None),
             downloads: Cell::new(0),
         });
         unsafe { msg_send![super(this), init] }
@@ -443,9 +465,18 @@ impl Delegate {
         self.ivars().loaded.get()
     }
 
+    pub fn is_downloading(&self) -> bool {
+        self.ivars().downloads.get() > 0
+    }
+
+    /// La page est fermée.
+    pub fn retire(&self) {
+        self.ivars().main.set(null());
+    }
+
     /// Un téléchargement ou une fenêtre ouverte dépend encore de la page.
     pub fn is_busy(&self) -> bool {
-        self.ivars().downloads.get() > 0 || self.ivars().popups.borrow().iter().any(|p| !p.closed)
+        self.is_downloading() || self.ivars().popups.borrow().iter().any(|p| !p.closed)
     }
 
     fn is_main(&self, view: &WKWebView) -> bool {
@@ -470,17 +501,112 @@ impl Delegate {
         let _ = self.ivars().app.emit("page", state);
     }
 
+    /// Répond à WebKit une fois le certificat vérifié. `false` : la vérification n'a pas pu commencer, rien n'est répondu.
+    fn check_certificate(&self, trust: *const SecTrust, address: String, handler: &TrustHandler) -> bool {
+        let (this, handler) = (self.retain(), handler.copy());
+        let answer = move |trust: &security_framework::trust::SecTrust, valid: bool, current: Option<String>| {
+            // Reconnu par macOS (Let's Encrypt…) : traitement ordinaire, sans rien retenir.
+            let accepted = !valid
+                && current
+                    .as_deref()
+                    .is_some_and(|current| this.accepts_certificate(&address, current));
+            if !accepted {
+                handler.call((NSURLSessionAuthChallengeDisposition::PerformDefaultHandling, null_mut()));
+                return;
+            }
+            let trust: *const SecTrust = trust.as_concrete_TypeRef().cast_const().cast();
+            let credential: Retained<NSURLCredential> =
+                unsafe { msg_send![NSURLCredential::class(), credentialForTrust: trust] };
+            handler.call((
+                NSURLSessionAuthChallengeDisposition::UseCredential,
+                Retained::as_ptr(&credential) as *mut _,
+            ));
+        };
+        unsafe { certificates::evaluate(trust.cast(), answer) }
+    }
+
+    /// Le premier certificat d'une adresse est retenu ; ensuite, lui seul est accepté.
+    fn accepts_certificate(&self, address: &str, current: &str) -> bool {
+        // Page fermée pendant la vérification (service modifié ou supprimé) : ne rien retenir pour elle.
+        if self.ivars().main.get().is_null() {
+            return false;
+        }
+        let app = &self.ivars().app;
+        let id = self.ivars().service.borrow().id.clone();
+        match certificates::check(app, &id, address, current) {
+            CertificateCheck::Known => true,
+            CertificateCheck::New => {
+                if let Err(error) = certificates::remember(app, &id, address, current) {
+                    let _ = app.emit("problem", error);
+                }
+                true
+            }
+            CertificateCheck::Changed(known) => {
+                *self.ivars().changed.borrow_mut() = Some(CertificateChange {
+                    address: address.into(),
+                    known,
+                    current: current.into(),
+                });
+                self.report(false, self.change_error());
+                false
+            }
+        }
+    }
+
+    fn change_error(&self) -> Option<PageError> {
+        let change = self.ivars().changed.borrow().clone()?;
+        Some(PageError {
+            message: tr("Le certificat de ce service a changé."),
+            code: None,
+            certificate: true,
+            change: Some(change),
+        })
+    }
+
+    /// La page a planté : on la recharge, sauf si elle replante sans arrêt.
+    fn crashed(&self, view: &WKWebView) {
+        let main = self.is_main(view);
+        let guard = if main {
+            &self.ivars().crashes
+        } else {
+            &self.ivars().popup_crashes
+        };
+        if guard.borrow_mut().allow_reload(Instant::now()) {
+            unsafe { view.reload() };
+        } else if main {
+            self.report(
+                false,
+                Some(PageError {
+                    message: tr("La page a planté plusieurs fois de suite."),
+                    code: None,
+                    certificate: false,
+                    change: None,
+                }),
+            );
+        } else {
+            let text = tr("Une fenêtre de {name} a planté plusieurs fois de suite.");
+            let text = text.replace("{name}", &self.ivars().service.borrow().name);
+            let _ = self.ivars().app.emit("problem", text);
+        }
+    }
+
     fn failed(&self, view: &WKWebView, error: &NSError) {
         let (domain, code) = (error.domain().to_string(), error.code());
         if !self.is_main(view) || is_benign_error(&domain, code) {
             return;
         }
+        if is_certificate_error(code) {
+            if let Some(change) = self.change_error() {
+                return self.report(false, Some(change));
+            }
+        }
         self.report(
             false,
             Some(PageError {
                 message: error.localizedDescription().to_string(),
-                code,
+                code: Some(code),
                 certificate: is_certificate_error(code),
+                change: None,
             }),
         );
     }
@@ -552,10 +678,13 @@ impl Delegate {
         view
     }
 
-    /// Réponse au script de remplissage. Rien pour un cadre d'un autre hôte que celui du service.
+    /// Réponse au script de remplissage. Rien pour un cadre d'une autre adresse (protocole, hôte et port) que celle du
+    /// service : un autre service de la même machine ne doit pas recevoir ses identifiants.
     fn autofill_reply(&self, message: &WKScriptMessage) -> Option<Retained<NSDictionary<NSString, AnyObject>>> {
-        let frame = unsafe { message.frameInfo() };
-        if !self.is_service_host(&frame_host(&frame)) {
+        let origin = unsafe { message.frameInfo().securityOrigin() };
+        let (scheme, host, port) = unsafe { (origin.protocol(), origin.host(), origin.port()) };
+        let service = self.ivars().service.borrow().clone();
+        if !service.is_origin(&scheme.to_string(), &host.to_string(), port) {
             return None;
         }
         let body = unsafe { message.body() }.downcast::<NSDictionary>().ok()?;
@@ -564,7 +693,7 @@ impl Delegate {
         let force = get("force")
             .and_then(|v| v.downcast::<NSNumber>().ok())
             .is_some_and(|n| n.boolValue());
-        let mode = self.ivars().service.borrow().auto_login;
+        let mode = service.auto_login;
 
         match kind.as_str() {
             "config" => Some(dictionary(vec![("enabled", boolean(mode != AutoLogin::Off))])),
@@ -577,7 +706,7 @@ impl Delegate {
                 let (user, password) = match cached {
                     Some(credential) => credential,
                     None => {
-                        let credential = keychain::read(&self.ivars().service.borrow().id)?;
+                        let credential = keychain::read(&service.id)?;
                         *self.ivars().credential.borrow_mut() = Some(credential.clone());
                         credential
                     }

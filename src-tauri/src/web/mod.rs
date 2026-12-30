@@ -7,6 +7,7 @@ pub mod dock;
 pub mod images;
 pub mod keychain;
 pub mod language;
+mod toast;
 
 use base64::Engine;
 use block2::RcBlock;
@@ -101,6 +102,10 @@ pub fn restore_frame(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+pub fn downloading() -> bool {
+    SESSIONS.with(|s| s.borrow().values().any(|session| session.delegate.is_downloading()))
+}
+
 /// Place ou retire le dock natif.
 pub fn update_dock(
     app: &AppHandle,
@@ -113,6 +118,16 @@ pub fn update_dock(
         .contentView()
         .ok_or_else(|| tr("Fenêtre introuvable."))?;
     dock::update(app, &content, items, auto_hides, delay, current);
+    toast::raise(&content);
+    Ok(())
+}
+
+/// Message bref, par-dessus les pages ; vide, le retire.
+pub fn show_toast(app: &AppHandle, text: &str) -> Result<(), String> {
+    let content = ns_window(app)?
+        .contentView()
+        .ok_or_else(|| tr("Fenêtre introuvable."))?;
+    toast::show(&content, text);
     Ok(())
 }
 
@@ -170,6 +185,7 @@ pub fn layout(app: &AppHandle, services: &[Service], panes: &[Pane], keep: Vec<S
                 let view = session.view.clone();
                 content.addSubview(&view);
                 dock::raise(&content);
+                toast::raise(&content);
                 SESSIONS.with(|s| s.borrow_mut().insert(pane.id.clone(), session));
                 view
             }
@@ -350,6 +366,7 @@ pub fn close(id: &str) {
     let Some(session) = SESSIONS.with(|s| s.borrow_mut().remove(id)) else {
         return;
     };
+    session.delegate.retire();
     unsafe {
         session.view.setNavigationDelegate(None);
         session.view.setUIDelegate(None);

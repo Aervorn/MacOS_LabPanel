@@ -1,7 +1,7 @@
 // Logique de l'habillage sans interface (testée dans lib.test.ts).
+import { isBusy, progressLabel, type Updater, type UpdaterState } from "aervorn-ui/updates";
 import { t } from "./i18n";
 import type { Status } from "./types";
-import type { UpdateState } from "./updates";
 
 export type Icon = { dashboard: { slug: string } } | { symbol: Record<string, never> } | { file: { name: string } };
 
@@ -200,22 +200,20 @@ export const isReservedShortcut = (shortcut: string) => [
   "Alt+Cmd+H", "Alt+Cmd+L", "Alt+Cmd+O", "Ctrl+Cmd+F", "Ctrl+Cmd+Q",
 ].includes(shortcut);
 
-/** Indicateur de version de la barre du haut : vert à jour, rouge si une mise à jour attend, gris tant qu'on ne sait pas. */
-export function versionBadge(update: Pick<UpdateState, "status" | "version" | "progress">, installed: string) {
-  switch (update.status) {
-    case "available":
-      return { dot: "offline", label: t("Mise à jour"), title: t("LabPanel {version} est disponible", { version: update.version ?? "" }) };
-    case "installing":
-      return { dot: "offline", label: downloadLabel(update.progress), title: t("LabPanel {version} est disponible", { version: update.version ?? "" }) };
-    case "upToDate":
-      return { dot: "online", label: installed, title: t("LabPanel {version} est à jour.", { version: installed }) };
-    case "checking":
-      return { dot: "unknown", label: installed, title: t("Recherche…") };
-    default:
-      return { dot: "unknown", label: installed, title: t("Rechercher les mises à jour…") };
-  }
-}
+/** Une installation, une relance ou une première recherche est en cours : le bouton ne répond plus. Une version déjà
+    trouvée reste proposée pendant la recherche suivante. */
+export const updateBusy = (state: UpdaterState) => isBusy(state) || (state.phase === "checking" && !state.found);
 
-/** `progress` entre 0 et 1, `null` si la taille est inconnue. */
-export const downloadLabel = (progress: number | null) =>
-  progress === null ? t("Téléchargement…") : t("Téléchargement… {percent} %", { percent: Math.round(progress * 100) });
+/** Indicateur de version de la barre du haut : vert à jour, rouge si une mise à jour attend, gris tant qu'on ne sait pas. */
+export function versionBadge(state: UpdaterState, updater: Updater) {
+  const { enabled, current, phase, found, upToDate } = state;
+  const texts = updater.texts();
+  const installedVersion = texts.installed(current);
+  if (!enabled) return { dot: "unknown", label: current, title: installedVersion };
+  const progress = progressLabel(state, updater);
+  if (progress) return { dot: "offline", label: progress, title: installedVersion };
+  if (found) return { dot: "offline", label: texts.availableRow(found.version), title: installedVersion };
+  if (phase === "checking") return { dot: "unknown", label: current, title: texts.checking };
+  if (upToDate) return { dot: "online", label: current, title: texts.upToDateRow(updater.name) };
+  return { dot: "unknown", label: current, title: texts.checkNow };
+}

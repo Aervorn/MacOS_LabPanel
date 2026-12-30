@@ -73,13 +73,13 @@ Chaque service peut en être exempté : **Proxmox l'est d'office**, parce qu'il 
 
 ### 🔐 Certificats auto-signés
 
-Les consoles de Proxmox, DSM et UniFi arrivent avec un certificat auto-signé. LabPanel l'accepte **pour l'hôte du service seulement** : d'office pour ces trois-là, au choix pour les autres. Si une page est bloquée par son certificat, l'écran d'erreur propose un bouton **Faire confiance**.
+Les consoles de Proxmox, DSM et UniFi arrivent avec un certificat auto-signé. LabPanel l'accepte **pour l'hôte du service seulement** : d'office pour ces trois-là, au choix pour les autres. Il retient ce certificat à la première connexion et n'accepte ensuite que lui : s'il change, LabPanel montre les deux empreintes et te demande ton accord. Si une page est bloquée par son certificat, l'écran d'erreur propose un bouton **Faire confiance**.
 
 ### 🔑 Connexion automatique
 
 Pour les services qui te déconnectent souvent (Proxmox…), LabPanel peut remplir le formulaire de connexion avec un identifiant et un mot de passe rangés dans le **trousseau de ton Mac**, et le valider si tu veux. Il gère les formulaires construits après le chargement (Proxmox), les connexions en deux étapes (DSM) et les formulaires dans le shadow DOM (Home Assistant).
 
-- Le script de remplissage tourne dans un monde JavaScript isolé, invisible pour la page, et l'app ne donne l'identifiant qu'aux pages de l'hôte du service.
+- Le script de remplissage tourne dans un monde JavaScript isolé, invisible pour la page, et l'app ne donne l'identifiant qu'aux pages de l'adresse du service : même protocole, même hôte et même port. Deux services d'une même machine ne reçoivent donc jamais les identifiants l'un de l'autre.
 - LabPanel ne remplit tout seul qu'à la connexion : un mot de passe demandé dans les réglages d'un service (une intégration de Home Assistant, un registre dans Dockhand…) n'est pas touché.
 - Si la connexion échoue, le formulaire n'est pas revalidé avant deux minutes : un mauvais mot de passe ne peut pas bloquer ton compte.
 - **Remplir l'identifiant** (⌥⌘L, ou clic droit sur un onglet) remplit la page affichée à tout moment.
@@ -142,7 +142,7 @@ LabPanel ne collecte et n'envoie rien sur toi : ni compte, ni statistiques, ni p
 - les pages de tes services, aux adresses que tu as saisies ;
 - la vérification de disponibilité (un `GET` par minute vers chaque service affiché, dont le contenu n'est pas lu) ;
 - les icônes officielles et leur liste, depuis `cdn.jsdelivr.net` (Dashboard Icons), puis gardées dans le cache de l'app ;
-- la recherche de mise à jour (la dernière version de ce dépôt GitHub, une fois par jour) et le téléchargement d'une mise à jour que tu acceptes.
+- la recherche de mise à jour (la dernière version de ce dépôt GitHub, à chaque lancement puis toutes les 24 heures) et le téléchargement d'une mise à jour que tu acceptes.
 
 Les cookies et données des sites sont rangés par WebKit dans ta bibliothèque utilisateur, séparément pour chaque service. Les mots de passe saisis dans les pages sont gérés par les pages elles-mêmes ; les mots de passe HTTP restent en mémoire, pour la session seulement. Les identifiants enregistrés pour la connexion automatique sont rangés dans le trousseau macOS (« LabPanel – <service> » dans Trousseaux d'accès), jamais dans les réglages de LabPanel.
 
@@ -165,11 +165,20 @@ Les cookies et données des sites sont rangés par WebKit dans ta bibliothèque 
 
 ## 🔄 Mises à jour
 
-LabPanel cherche une nouvelle version une fois par jour et propose de l'installer, avec ses notes (ou **LabPanel › Rechercher les mises à jour…**). La barre du haut affiche la version installée, avec une pastille verte si elle est à jour ; une pastille rouge et **Mise à jour** signalent une nouvelle version : clique pour voir ses notes et l'installer. Rien ne s'installe sans ton accord. Les mises à jour sont signées, et LabPanel refuse tout fichier qui n'a pas été signé par son auteur. La recherche automatique se désactive dans **Réglages › Mises à jour**. Tes services et tes connexions sont conservés.
+LabPanel cherche une nouvelle version à chaque lancement, puis toutes les 24 heures (ou quand tu choisis **LabPanel › Rechercher les mises à jour…**). La barre du haut affiche la version installée, avec une pastille verte si elle est à jour ; une pastille rouge et **Mise à jour** suivi d'un numéro signalent une nouvelle version : clique pour voir ses notes et l'installer. Rien ne s'installe sans ton accord. Les mises à jour sont signées, et LabPanel refuse tout fichier qui n'a pas été signé par son auteur. La recherche automatique se désactive dans **Réglages › Mises à jour**. Tes services et tes connexions sont conservés.
 
 Depuis une 0.2.x : ta version actuelle propose la 0.3.0 comme n'importe quelle mise à jour, et tes services, connexions, identifiants enregistrés et réglages généraux sont repris.
 
 ## 📝 Historique
+
+### 0.3.5
+- **Connexion automatique** : un identifiant n'est donné qu'à l'adresse exacte de son service (protocole, hôte et port). Avant, deux services d'une même machine pouvaient recevoir les identifiants l'un de l'autre. Si un service n'est plus rempli, vérifie que son adresse dans les Réglages est bien celle de sa page de connexion.
+- **Certificats auto-signés** : LabPanel retient le certificat d'un service à la première connexion. S'il change, il montre les deux empreintes et te demande ton accord avant de l'accepter.
+- **Mises à jour** : même fonctionnement et mêmes messages que dans les autres apps, avec une recherche à chaque lancement, puis toutes les 24 heures, même fenêtre fermée. À partir de la prochaine mise à jour, LabPanel reviendra au premier plan après l'installation.
+- Une mise à jour ne fait plus perdre une adresse ou un identifiant pas encore enregistrés dans les Réglages, ni un téléchargement en cours : LabPanel te prévient, et **Relancer LabPanel** reste proposé.
+- Les messages s'affichent en bas de la fenêtre, plus lisibles, y compris par-dessus les pages.
+- Une page qui plante sans arrêt n'est plus rechargée sans fin : après trois essais en cinq minutes, une erreur s'affiche.
+- L'app est mieux protégée : macOS empêche un autre programme d'y injecter du code ou de lire sa mémoire.
 
 ### 0.3.4
 - **Indicateur de version** dans la barre du haut : pastille verte si LabPanel est à jour, pastille rouge et **Mise à jour** quand une nouvelle version est disponible. Clique dessus pour lancer une recherche ou voir la mise à jour.

@@ -1,6 +1,6 @@
 [package]
 name = "labpanel"
-version = "0.3.4"
+version = "0.3.5"
 description = "LabPanel : les interfaces web du homelab dans une seule fenêtre"
 authors = ["Aervorn"]
 license = "MIT"
@@ -29,6 +29,7 @@ block2 = "0.6"
 objc2-foundation = "0.3"
 objc2-app-kit = "0.3"
 objc2-web-kit = "0.3"
-security-framework = "3"
+# `macos-12` : la chaîne de certificats d'un serveur
+security-framework = { version = "3", features = ["macos-12"] }
 security-framework-sys = "2"
 core-foundation = "0.10"
